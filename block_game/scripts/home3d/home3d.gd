@@ -16,6 +16,7 @@ extends Node
 
 const Meta := preload("res://scripts/meta.gd")
 const HomeLoader := preload("res://scripts/home3d/home_loader.gd")
+const HomeWatch := preload("res://scripts/home3d/home3d_watch.gd")
 const ROOMS := {
 	"owl": preload("res://scripts/home3d/room_owl.gd"),
 	"axolotl": preload("res://scripts/home3d/room_axolotl.gd"),
@@ -26,6 +27,8 @@ const QUALITIES := ["high", "simple", "2d"]
 const SIMPLE_SCALE := 0.75
 ## Ниже этого среднего FPS в первые секунды показа дома — автоматически «простое» качество
 const AUTO_FPS := 40.0
+## Кадр длиннее этого в замер FPS идёт как этот (возврат приложения, сборка шейдера — не «медленный телефон»)
+const FPS_MAX_DT := 0.25
 const GUARD_PATH := "user://home3d_guard.cfg"
 ## Сколько секунд после касания места камера летит к нему, прежде чем открыть гардероб
 const OPEN_DELAY := 0.5
@@ -76,6 +79,10 @@ var loader = null
 var load_fade := 0.0
 ## Последняя загрузка: кадров, мс постройки и прогрева, групп прогрева (для тестов и замеров)
 var last_load := {}
+## 0.19: сторож — проверяет, что 3D-дом на экране «Дом» правда рисуется, и тихо чинит (scripts/home3d/home3d_watch.gd)
+var watch = HomeWatch.new(self)
+## 0.19: сторож трижды подряд не смог починить 3D — до конца запуска запасной 2D-дом (в сохранение не пишется)
+var safe_2d := false
 
 ## 0.14: полка славы. trophy_focus — к какому кубку подлетела камера (подпись на экране; 0 — нет),
 ## shelf_focus — камера у полки; reveal_halls / reveal_t — показ новых кубков (-1 — нет показа)
@@ -90,6 +97,8 @@ var reveal_t := -1.0
 func setup(game) -> void:
 	g = game
 	unavailable = not _available()
+	if is_inside_tree() and not get_viewport().size_changed.is_connected(_on_resize):
+		get_viewport().size_changed.connect(_on_resize)
 	if not unavailable and not force:
 		var cfg := ConfigFile.new()
 		_guard_tripped = cfg.load(GUARD_PATH) == OK and int(cfg.get_value("guard", "fails", 0)) >= 2
@@ -119,6 +128,23 @@ func _notification(what: int) -> void:
 	if _guard_armed and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		_guard_armed = false
 		_guard(false)
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_reset_fps()  # 0.19: время «вне игры» — не в замер FPS
+	elif what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
+		_reset_fps()
+		on_resume()
+
+
+## 0.19: приложение вернулось (Android: свернули и развернули, разблокировали экран): картонку героя
+## перерисовать (она рисуется один раз, а не каждый кадр), 3D-дом — проверить при показе
+func on_resume() -> void:
+	if room != null and room.card != null and is_instance_valid(room.card):
+		room.card._sig = ""
+	watch.request("resume")
+
+
+func _on_resize() -> void:
+	watch.request("resize")
 
 
 # ---------- Настройка качества (сохраняется в save.cfg, раздел [settings]) ----------
@@ -152,6 +178,8 @@ func set_quality(q: String, manual := false) -> void:
 	quality = q
 	if manual:
 		quality_manual = true
+		safe_2d = false  # игрок сам выбрал — пробуем снова
+		watch.fails = 0
 	if q == "2d":
 		_free()
 		return
@@ -167,7 +195,24 @@ func set_quality(q: String, manual := false) -> void:
 
 
 func is_3d() -> bool:
-	return not unavailable and quality != "2d"
+	return not unavailable and quality != "2d" and not safe_2d
+
+
+## Рисования нет (сервер без экрана, тесты): картинку SubViewport не прочитать
+func headless_render() -> bool:
+	return DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_driver_name() in ["", "dummy"]
+
+
+## 0.19: починка по просьбе сторожа (scripts/home3d/home3d_watch.gd): n — какая беда подряд
+func repair(n: int) -> void:
+	if n >= 3:
+		safe_2d = true  # 3D на этом устройстве сейчас не рисуется — до перезапуска 2D-дом
+	elif n == 2 and quality == "high":
+		quality = "simple"
+		if g != null and g.has_method("_save"):
+			g._save()
+	_free()  # следующий кадр построит дом заново (на телефоне — через экран загрузки)
+	fade = 0.0
 
 
 # ---------- Что показываем ----------
@@ -222,6 +267,8 @@ func _process(delta: float) -> void:
 	if g == null:
 		return
 	var want := _wanted()
+	if want != "home":
+		watch.reset_frame()
 	if want == "off":
 		if room != null or loader != null:
 			_free()
@@ -237,6 +284,10 @@ func _process(delta: float) -> void:
 	var k: String = g.meta.hero
 	var st: int = Meta.home_stage(g.max_level)
 	var prev := mode
+	if want == "home":
+		if prev != "home":
+			watch.request("show")  # 0.19: каждый показ главного экрана — проверить, что 3D-дом рисуется
+		watch.begin_frame()
 	load_fade = maxf(0.0, load_fade - delta * 3.0)
 	if loader != null and not loader.rewarm and (loader.kind != k or loader.stage != st):
 		_free()  # пока строился, сменился герой или ступень
@@ -246,6 +297,7 @@ func _process(delta: float) -> void:
 			_free()
 			_start_load(HomeLoader.new(self, k, st, quality))
 			mode = want
+			watch.reset_frame()
 			return
 		_build(k, st)
 		if want != "prewarm":
@@ -260,6 +312,7 @@ func _process(delta: float) -> void:
 		if g.state == g.State.HOME:
 			g.state_time = 0.0  # экскурсия, подсказки, автопоказ кубков — после загрузки
 		if not loader.step():
+			watch.reset_frame()
 			return
 		_finish_load(want)
 	mode = want
@@ -278,6 +331,8 @@ func _process(delta: float) -> void:
 		if _guard_armed and _frames_ok > 45:
 			_guard_armed = false
 			_guard(false)
+	if mode == "home":
+		watch.end_frame(delta)
 
 
 func _build(k: String, st: int) -> void:
@@ -386,8 +441,7 @@ func _apply_viewport() -> void:
 	if vp == null:
 		return
 	var r := target_rect()
-	var k := 1.0 if quality == "high" else SIMPLE_SCALE
-	var sz := Vector2i(maxi(64, int(r.size.x * k)), maxi(64, int(r.size.y * k)))
+	var sz := wanted_size()
 	if vp.size != sz:
 		vp.size = sz
 	vp.msaa_3d = Viewport.MSAA_4X if quality == "high" else Viewport.MSAA_DISABLED
@@ -395,6 +449,13 @@ func _apply_viewport() -> void:
 	# на весь экран интерфейс закрывает верх и низ: опускаем «горизонт», чтобы герой был в середине видимой части
 	# (0.14: у полки славы камера близко — сдвиг меньше, кубок посередине между подписью и кнопками)
 	room.cam.v_offset = _v_offset_goal() if mode != "stage" else 0.0
+
+
+## Какого размера картинка 3D (по качеству и месту показа; не меньше 64 и не больше 4096 точек)
+func wanted_size() -> Vector2i:
+	var r := target_rect()
+	var k := 1.0 if quality == "high" else SIMPLE_SCALE
+	return Vector2i(clampi(int(r.size.x * k), 64, HomeWatch.MAX_SIDE), clampi(int(r.size.y * k), 64, HomeWatch.MAX_SIDE))
 
 
 ## Где на экране игры картинка 3D
@@ -649,7 +710,9 @@ func _watch_fps(delta: float) -> void:
 	# первая секунда — не считаем (строится, грузится)
 	if _home_time < 1.0:
 		return
-	_fps_time += delta
+	# 0.19: долгий кадр (возврат приложения после сворачивания, сборка шейдера) — не больше FPS_MAX_DT:
+	# раньше один кадр «в минуту» после возврата сразу давал FPS < 40 и переключал качество
+	_fps_time += minf(delta, FPS_MAX_DT)
 	_fps_frames += 1
 	if _fps_time >= 2.5:
 		_auto_done = true
@@ -660,8 +723,16 @@ func _watch_fps(delta: float) -> void:
 				g._save()
 
 
+## 0.19: замер FPS — заново (свернули / вернули приложение)
+func _reset_fps() -> void:
+	_fps_time = 0.0
+	_fps_frames = 0
+	_home_time = minf(_home_time, 0.5)  # после возврата полсекунды не считаем
+
+
 ## Для тестов и замеров
 func debug_info() -> Dictionary:
 	return {"mode": mode, "kind": kind, "stage": stage, "built": room != null, "builds": builds,
 		"vp": vp.size if vp else Vector2i.ZERO, "quality": quality, "build_ms": last_build_ms,
-		"loading": loading(), "load": last_load}
+		"loading": loading(), "load": last_load, "safe_2d": safe_2d,
+		"watch": {"checks": watch.checks, "passed": watch.passed, "repairs": watch.repairs, "last": watch.last_reason}}
