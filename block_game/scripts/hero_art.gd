@@ -15,6 +15,8 @@ extends RefCounted
 ##   offset поворачивается на наклон головы anchors.tilt·L.tilt, он же прибавляется к rot),
 ##   ширина width·U (высота — по пропорции картинки, умноженная на sy), поворот rot по часовой вокруг pivot, flip — отражение;
 ##   порядок: z="behind" (по order) -> герой -> z="front" (по order); gender — слой только для облика.
+##   posed («надетые» слои шарфов, плащей, масок, свитера): вещь нарисована прямо на герое в каждой позе —
+##   перед и зад, поправка fit под облик и окрас (posed_layers; описание — art_src/wardrobe/worn/README.md).
 ## В игре слои не сливаются в одну картинку: «план» сборки (текстуры + матрицы) считается ОДИН раз
 ## на ключ (герой, облик, окрас, поза, набор вещей) и кэшируется, а кадр — это 2–10 текстурных
 ## прямоугольников (дёшево на телефоне). compose_image() — та же сборка в Image (для тестов, сравнение с compose.py).
@@ -186,20 +188,53 @@ static func _units_per_u(kind: String) -> float:
 
 # ---------- Посадка (как compose.py) ----------
 
-## Все слои надетых вещей с учётом облика, отсортированные: behind..., front... (по order, устойчиво)
-static func layers_for(items: Array, gender := "boy") -> Array:
+## «Надетые» слои вещи для позы (fit.json -> items.<id>.posed, как compose.posed_layers): перед и зад.
+## Нарисованы на герое boy_base этой позы; для облика/окраса — поправка fit["<облик>_<окрас>"] = [dx, dy, scale, rot].
+static func posed_layers(iid: String, it: Dictionary, pose: String, gender := "boy", skin := "") -> Array:
+	var P: Dictionary = it.posed
+	var poses: Dictionary = P.get("poses", {})
+	# своя генерация для облика (ключ "<поза>@girl"), иначе — нарисованная на мальчике, иначе — idle
+	var entries: Array = poses.get(pose + "@" + gender, poses.get(pose, poses.get("idle", [])))
+	var fk := "%s_%s" % [gender, skin_file(skin)]
+	var out: Array = []
+	for e in entries:
+		var f: Array = e.get("fit", {}).get(fk, [0.0, 0.0, 1.0, 0.0])
+		var base := {"anchor": e.anchor, "pivot": e.pivot, "offset": [float(f[0]), float(f[1])],
+			"width": float(e.width) * float(f[2]), "rot": float(f[3]), "order": P.get("order", 0), "posed": true, "item": iid}
+		if e.get("back", "") != "":
+			var b := base.duplicate()
+			b["file"] = e.back
+			b["z"] = "behind"
+			out.append(b)
+		var fr := base.duplicate()
+		fr["file"] = e.front
+		fr["z"] = "front"
+		out.append(fr)
+	return out
+
+
+## Все слои надетых вещей с учётом облика, отсортированные: behind..., front... (по order, устойчиво).
+## pose != "" — у вещи с posed обычные слои заменяются «надетыми» (кроме слоёв с keep), skin — id окраса.
+static func layers_for(items: Array, gender := "boy", pose := "", skin := "") -> Array:
 	var out: Array = []
 	for iid in items:
 		var it := fit_item(iid)
 		if it.is_empty():
 			continue
+		var posed: bool = pose != "" and not it.get("posed", {}).is_empty()
 		for L in it.get("layers", []):
 			if L.get("gender", "") != "" and L.gender != gender:
+				continue
+			if posed and not L.get("keep", false):
 				continue
 			var d: Dictionary = L.duplicate()
 			d["item"] = iid
 			d["_i"] = out.size()
 			out.append(d)
+		if posed:
+			for d in posed_layers(iid, it, pose, gender, skin):
+				d["_i"] = out.size()
+				out.append(d)
 	out.sort_custom(func(a, b):
 		var za := 0 if a.get("z", "") == "behind" else 1
 		var zb := 0 if b.get("z", "") == "behind" else 1
@@ -222,9 +257,10 @@ static func place(L: Dictionary, anch: Dictionary, W: float, H: float, pose: Str
 	var oy := float(off[1])
 	var w := float(L.width)
 	var rot := float(L.get("rot", 0.0))
-	var pf: Dictionary = _fit.get("pose_fix", {}).get(kind, {}).get(pose, {}).get(L.anchor, {})
-	var lp: Dictionary = L.get("poses", {}).get(pose, {})
-	for p in [pf, lp]:
+	var fixes: Array = []
+	if not L.get("posed", false):  # у «надетых» слоёв поза уже нарисована — без поправок
+		fixes = [_fit.get("pose_fix", {}).get(kind, {}).get(pose, {}).get(L.anchor, {}), L.get("poses", {}).get(pose, {})]
+	for p in fixes:
 		ox += float(p.get("dx", 0.0))
 		oy += float(p.get("dy", 0.0))
 		w *= float(p.get("scale", 1.0))
@@ -298,7 +334,7 @@ static func _build_plan(kind: String, gender: String, skin: String, pose: String
 	var behind: Array = []
 	var front: Array = []
 	var placed := {}
-	for L in layers_for(items, gender):
+	for L in layers_for(items, gender, pose, skin):
 		var lt := tex(layer_path(kind, L.file))
 		if lt == null:
 			continue
@@ -492,7 +528,7 @@ static func compose_image(kind: String, pose: String, items: Array, gender := "b
 	var mx := int(W * margin)
 	var my := int(H * margin)
 	var canvas := Image.create(W + 2 * mx, H + 2 * my, false, Image.FORMAT_RGBA8)
-	var Ls := layers_for(items, gender)
+	var Ls := layers_for(items, gender, pose, skin)
 	for L in Ls.filter(func(x): return x.get("z", "") == "behind"):
 		_draw_layer_img(canvas, L, kind, place(L, an, W, H, pose, kind), Vector2(mx, my))
 	canvas.blend_rect(himg, Rect2i(0, 0, W, H), Vector2i(mx, my))

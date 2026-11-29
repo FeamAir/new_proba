@@ -30,6 +30,11 @@
    gender — если указан, слой только для этого облика ("boy"/"girl");
    poses  — поправки для поз: {"happy": {"dx":0.05, "dy":-0.1, "scale":1.1, "rot":-5}} (dx, dy в U, прибавляются
             к offset; scale умножает width; rot прибавляется).
+   posed  — («надетые» слои, для шарфов, плащей, масок, свитера) у вещи: items.<id>.posed = {order, poses: {<поза>:
+            [{anchor, pivot, width, front, back?, fit: {"<облик>_<окрас>": [dx, dy, scale, rot]}}]}}. Вещь нарисована
+            нейросетью прямо на герое boy_base в этой позе и вырезана: front — поверх героя, back — за героем (вся вещь,
+            видна по бокам и снизу). Для облика/окраса — поправка fit (нет ключа — [0, 0, 1, 0]). Обычные слои такой вещи
+            не рисуются (кроме keep: true); они остаются для значка карточки. Подробно — worn/README.md.
    Кроме того, fit.json -> pose_fix -> <герой> -> <поза> -> <anchor> — такая же поправка для ВСЕХ слоёв на этой
    точке героя в этой позе (например, у котика в прыжке шея ниже). Сначала pose_fix, потом poses слоя.
 4. Порядок рисования: слои z="behind" (по order) -> герой -> слои z="front" (по order).
@@ -70,17 +75,42 @@ def hero_key(hero, pose, gender="boy", skin=None):
     return f"{hero}/{gender}_{SKIN_FILE.get(skin, 'base') if skin else 'base'}_{pose}"
 
 
-def layers_for(hero, items, gender="boy"):
-    """Все слои надетых вещей (с учётом облика), уже отсортированные: behind..., front..."""
+def posed_layers(iid, it, pose, gender="boy", skin=None):
+    """«Надетые» слои вещи для позы (fit.json -> items.<id>.posed): перед (поверх героя) и зад (за героем).
+    Нарисованы на героя boy_base этой позы; для других обликов и окрасов — поправка fit["<облик>_<окрас>"] =
+    [dx, dy, scale, rot]: сдвиг в U от точки героя, множитель ширины, поворот (град. по часовой)."""
+    P = it["posed"]
+    # своя генерация для облика (ключ "<поза>@girl"), иначе — нарисованная на мальчике, иначе — idle
+    entries = P["poses"].get(f"{pose}@{gender}") or P["poses"].get(pose) or P["poses"].get("idle", [])
+    sk = SKIN_FILE.get(skin, "base") if skin else "base"
+    out = []
+    for e in entries:
+        dx, dy, sc, rot = e.get("fit", {}).get(f"{gender}_{sk}", [0.0, 0.0, 1.0, 0.0])
+        base = {"anchor": e["anchor"], "pivot": e["pivot"], "offset": [dx, dy], "width": e["width"] * sc, "rot": rot,
+                "order": P.get("order", 0), "posed": True, "item": iid}
+        if e.get("back"):
+            out.append(dict(base, file=e["back"], z="behind"))
+        out.append(dict(base, file=e["front"], z="front"))
+    return out
+
+
+def layers_for(hero, items, gender="boy", pose=None, skin=None):
+    """Все слои надетых вещей (с учётом облика), уже отсортированные: behind..., front...
+    У вещи с posed (и известной позой) обычные слои заменяются «надетыми», кроме слоёв с keep: true."""
     out = []
     for iid in items:
         it = FIT["items"].get(iid)
         if not it:
             continue
+        posed = bool(it.get("posed")) and pose is not None
         for L in it["layers"]:
             if L.get("gender") and L["gender"] != gender:
                 continue
+            if posed and not L.get("keep"):
+                continue
             out.append(dict(L, item=iid))
+        if posed:
+            out.extend(posed_layers(iid, it, pose, gender, skin))
     out.sort(key=lambda L: (0 if L.get("z") == "behind" else 1, L.get("order", 0)))
     return out
 
@@ -98,7 +128,8 @@ def place(L, anchors, W, H, pose, hero=""):
     w = L["width"]
     rot = L.get("rot", 0.0)
     # общая поправка позы героя для всех вещей на этой точке (fit.json -> pose_fix), потом — поправка слоя
-    for p in (FIT.get("pose_fix", {}).get(hero, {}).get(pose, {}).get(L["anchor"], {}), L.get("poses", {}).get(pose, {})):
+    fixes = () if L.get("posed") else (FIT.get("pose_fix", {}).get(hero, {}).get(pose, {}).get(L["anchor"], {}), L.get("poses", {}).get(pose, {}))
+    for p in fixes:
         ox += p.get("dx", 0.0)
         oy += p.get("dy", 0.0)
         w *= p.get("scale", 1.0)
@@ -142,7 +173,7 @@ def compose(hero, pose="idle", items=(), gender="boy", skin=None, marks=False, m
     anchors = ANCH[key]
     mx, my = int(W * margin), int(H * margin)
     canvas = Image.new("RGBA", (W + 2 * mx, H + 2 * my), (0, 0, 0, 0))
-    Ls = layers_for(hero, items, gender)
+    Ls = layers_for(hero, items, gender, pose, skin)
     for L in [L for L in Ls if L.get("z") == "behind"]:
         (x, y), wp, rot, U = place(L, anchors, W, H, pose, hero)
         draw_layer(canvas, L, hero, (x + mx, y + my), wp, rot, game)

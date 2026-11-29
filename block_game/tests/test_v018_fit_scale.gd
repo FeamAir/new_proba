@@ -142,7 +142,7 @@ func _test_geometry() -> void:
 		var hsrc := _src_size(HeroArt.hero_path(p.key))
 		var W := hsrc.x
 		var H := hsrc.y
-		var Ls := HeroArt.layers_for(HeroArt.items_of(o), c[2])
+		var Ls := HeroArt.layers_for(HeroArt.items_of(o), c[2], c[1], c[3])
 		var entries: Array = p.behind + p.front
 		var worst := 0.0
 		var spread := 0.0

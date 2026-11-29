@@ -159,8 +159,21 @@ func _test_plans() -> void:
 	var t1 := HeroArt.tex(HeroArt.hero_path("kitten/boy_base_idle"))
 	check(t1 != null and t1 == HeroArt.tex(HeroArt.hero_path("kitten/boy_base_idle")), "текстура загружается один раз (кэш)")
 	# порядок слоёв: позади -> герой -> спереди, по order
-	var p3 := HeroArt.plan("kitten", {"back": "ki_trench", "head": "ki_feather_hat"}, "idle")
-	check(p3.behind.size() == 1 and p3.front.size() == 2, "плащ — позади героя, лацканы и шляпа — спереди")
+	var p3 := HeroArt.plan("kitten", {"back": "ki_ball_cloak", "head": "ki_feather_hat"}, "idle")
+	check(p3.behind.size() == 1 and p3.front.size() == 2, "плащ «надет»: зад — позади героя, перед и шляпа — спереди")
+	# «надетые» слои: в каждой позе — своя картинка, обычные слои вещи не рисуются (кроме keep)
+	var pi := HeroArt.layers_for(["ki_ball_cloak"], "boy", "idle")
+	var ph := HeroArt.layers_for(["ki_ball_cloak"], "boy", "happy")
+	check(pi.size() == 2 and pi[0].file == "ki_ball_cloak_w_idle_back" and pi[1].file == "ki_ball_cloak_w_idle"
+		and ph[1].file == "ki_ball_cloak_w_happy", "бальный плащ: в позе свой «надетый» слой (перед и зад)")
+	var pg := HeroArt.layers_for(["ow_stargazer"], "girl", "sad", "ow_skin_snowy")
+	var files := pg.map(func(L): return L.file)
+	check(files.has("ow_stargazer_hat") and files.has("ow_stargazer_w_sad") and not files.has("ow_stargazer_drape"),
+		"мантия звездочёта: колпак остаётся обычным слоем (keep), мантия — «надетая»")
+	var fit: Array = HeroArt.fit_item("ow_stargazer").posed.poses.sad[0].fit.get("girl_ow_skin_snowy", [])
+	check(fit.size() == 4 and absf(float(fit[2]) - 1.0) < 0.3, "у девочки и окраса — поправка посадки [dx, dy, scale, rot]")
+	var pgh := HeroArt.layers_for(["pu_hero"], "girl", "happy")
+	check(pgh.any(func(L): return L.file == "pu_hero_w_happy_girl"), "щенок-герой в прыжке у девочки — своя картинка (happy@girl)")
 	var Ls := HeroArt.layers_for(["ki_starry"], "girl")
 	check(Ls.size() == 2 and Ls[0].z == "behind" and Ls[1].file == "ki_starry_tiara", "слой только для облика: у кошечки — диадема (у кота — корона)")
 	check(HeroArt.layers_for(["ki_starry"], "boy")[1].file == "ki_starry_crown", "у кота — корона")

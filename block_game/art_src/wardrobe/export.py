@@ -5,7 +5,7 @@
 
 Что делает:
 1. Свечения сияний (<id>_glow.png) рисует программой (мягкий радиальный ореол в цветах сияния) — без нейросети.
-2. Слои вещей (все file из fit.json) -> assets/wardrobe_art/<герой>/<file>.webp, сторона до 384 px, WebP с прозрачностью.
+2. Слои вещей (все file из fit.json, и «надетые» слои posed) -> assets/wardrobe_art/<герой>/<file>.webp, сторона до 384 px, WebP с прозрачностью.
 3. Иконки карточек гардероба и кузницы — по одной на КАЖДУЮ вещь каталога scripts/meta.gd (76 шт.)
    -> assets/wardrobe_art/<герой>/icons/<id>.webp, 160x160:
    - обычная вещь — её картинка (у вещей из нескольких слоёв — главные слои вместе, см. ICON_PARTS);
@@ -158,6 +158,12 @@ def main():
     for iid, it in FIT["items"].items():
         for L in it["layers"]:
             files.add((PREFIX[iid[:2]], L["file"]))
+        # «надетые» слои по позам (posed): перед и зад
+        for entries in it.get("posed", {}).get("poses", {}).values():
+            for e in entries:
+                for k in ("front", "back"):
+                    if e.get(k):
+                        files.add((PREFIX[iid[:2]], e[k]))
     for hero, f in sorted(files):
         save_webp(Image.open(os.path.join(HERE, hero, f + ".png")).convert("RGBA"), os.path.join(OUT, hero, f + ".webp"), LAYER_MAX)
     # 3. иконки
