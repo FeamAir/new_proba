@@ -1,0 +1,1 @@
+Your friends and their outfits are now soft, fluffy illustrations. Fixed a freeze after pausing during a cascade. Stars are easier to earn, and the win screen shows how to get 3 stars. A loading screen while your home is built. Companions no longer get cut off. Thank you for testing!
