@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/pu_hero_w_sad.webp-15b9d1cd30559ef63a0f16a3db
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
