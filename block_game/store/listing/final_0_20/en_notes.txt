@@ -1,0 +1,1 @@
+Clothes now fit properly: scarves, capes, coats, masks and the sweater are redrawn for every pose. Thank you for testing!
