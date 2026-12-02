@@ -1,6 +1,8 @@
 extends RefCounted
 ## 0.18: облачко с короткой фразой у героя рядом с полем (scripts/play_hero.gd).
-## События: "cascade" (цепочка ×2 и больше), "crystal" (освобождён кристалл), "win" (победа).
+## События: "cascade" (цепочка ×2 и больше), "crystal" (освобождён кристалл), "win" (победа);
+## 0.21: "skill" (приём героя, scripts/hero_skill.gd — как и победа, без паузы между фразами),
+## "near" (ободряющая фраза на экране «почти получилось», scripts/near_miss.gd).
 ## Фразы свои у каждого героя: ключи i18n say_<герой>_<событие>_<n>; у героини-девочки,
 ## где по-русски видно род, — ключ с окончанием _girl (say_owl_win_0_girl).
 ## Облачко не чаще раза в COOLDOWN секунд (победа — всегда) и рисуется только над панелью,
@@ -9,7 +11,7 @@ extends RefCounted
 const I18n := preload("res://scripts/i18n.gd")
 
 const HEROES := ["owl", "axolotl", "puppy", "kitten"]
-const EVENTS := ["cascade", "crystal", "win"]
+const EVENTS := ["cascade", "crystal", "win", "skill", "near"]  # 0.21: приём героя, «почти получилось»
 const COUNT := 3            # фраз на событие
 const COOLDOWN := 3.0
 const SHOW_TIME := 1.7
@@ -47,7 +49,7 @@ static func phrase(kind: String, gender: String, ev: String, n: int) -> String:
 func on_event(kind: String, gender: String, ev: String) -> bool:
 	if not HEROES.has(kind):
 		kind = "owl"
-	if ev != "win" and since < COOLDOWN:
+	if ev not in ["win", "skill"] and since < COOLDOWN:  # 0.21: приём — тоже всегда
 		return false
 	var n := randi() % COUNT
 	if last.get(ev, -1) == n:

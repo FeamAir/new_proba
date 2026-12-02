@@ -50,6 +50,10 @@ extends SceneTree
 ## цель — все 4 клетки). Оценка хода: на уровне «кротёнок» — глубина зверька и заполненность
 ## рядов под ним, на уровне «тайник» — исчезнувшие клетки тайника и заполненность его рядов;
 ## кристаллы там — только очки. Столбец «цель» в таблице: crystals / pet / chest, «бомб» — взрывов за партию.
+## 0.21: умение героя (scripts/hero_skill.gd). Робот приёмом НЕ пользуется (par считается без него),
+## но считает, сколько раз за партию шкала заполнилась бы, если тратить её сразу (шкала обнуляется без
+## действия на поле): строка «умение героя» в итоге — приёмов за партию, за победу и доля партий с приёмом.
+## --skill=line,x2,x3,bomb — подобрать деления за звенья (по умолчанию — как в игре, HeroSkill.GAINS).
 ## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после.
 
 const SAVE := "user://save.cfg"
@@ -96,7 +100,7 @@ var mismatches := 0
 
 
 func _initialize() -> void:
-	var args := {"levels": "1-100", "games": "30", "seed": "1", "max": "200", "look": "0", "csv": "", "seeds": "0", "dump": "0", "set": "", "k0": "0", "tuck": "0", "err": "0", "pace": "3.0", "rush": "", "hurry": "0.6", "fuzz": "0", "seek": "1", "slack": "1"}
+	var args := {"skill": "", "levels": "1-100", "games": "30", "seed": "1", "max": "200", "look": "0", "csv": "", "seeds": "0", "dump": "0", "set": "", "k0": "0", "tuck": "0", "err": "0", "pace": "3.0", "rush": "", "hurry": "0.6", "fuzz": "0", "seek": "1", "slack": "1"}
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--") and a.contains("="):
 			var kv := a.substr(2).split("=", true, 1)
@@ -130,6 +134,9 @@ func _initialize() -> void:
 	G = load("res://scripts/game.gd").new()
 	root.add_child(G)
 	G.tut.enabled = false     # 0.9: без обучения и без счётчика попыток
+	if args.skill != "":  # 0.21: --skill=line,x2,x3,bomb — другие деления шкалы умения (для подбора)
+		var sv := String(args.skill).split(",")
+		G.skill.table = {"line": int(sv[0]), "x2": int(sv[1]), "x3": int(sv[2]), "bomb": int(sv[3])}
 	G.assist.track = false
 	COLS = G.COLS
 	ROWS = G.ROWS
@@ -151,6 +158,7 @@ func _initialize() -> void:
 	var games_total := 0
 	var st_new := [0, 0, 0, 0]  # 0.19: звёзды всех побед — по нормам 0.19 (StarGoal.stars)
 	var st_old := [0, 0, 0, 0]  # 0.19: и по прежним нормам (par и int(par × 1,4)) — для сравнения
+	var sk := {"uses": 0, "games_with": 0, "win_uses": 0, "wins": 0, "earned": 0, "pieces": 0}  # 0.21: умение героя
 	G.level_override = set_fields.duplicate()
 	for n in range(l_from, l_to + 1):
 		var wins := 0
@@ -176,6 +184,14 @@ func _initialize() -> void:
 				fill = _fill()
 			var r := _play(max_pieces)
 			booms += G.bombs_blown
+			sk.uses += r.skill_uses
+			sk.earned += G.skill_earned
+			sk.pieces += r.pieces
+			if r.skill_uses > 0:
+				sk.games_with += 1
+			if r.win:
+				sk.wins += 1
+				sk.win_uses += r.skill_uses
 			pieces_all += r.pieces
 			chain_sum += r.chain_sum
 			clears += r.clears
@@ -221,6 +237,9 @@ func _initialize() -> void:
 	print("звёзды всех побед (%d), 1*/2*/3*: нормы 0.19 %.0f/%.0f/%.0f %%, прежние нормы %.0f/%.0f/%.0f %%" % [wt,
 		100.0 * st_new[1] / wt, 100.0 * st_new[2] / wt, 100.0 * st_new[3] / wt,
 		100.0 * st_old[1] / wt, 100.0 * st_old[2] / wt, 100.0 * st_old[3] / wt])
+	print("умение героя: приёмов за партию %.2f, за победу %.2f, партий хотя бы с одним приёмом %.0f%%, делений за партию %.1f, фигур на приём %.1f" % [
+		float(sk.uses) / maxi(games_total, 1), float(sk.win_uses) / maxi(sk.wins, 1), 100.0 * sk.games_with / maxi(games_total, 1),
+		float(sk.earned) / maxi(games_total, 1), float(sk.pieces) / maxi(sk.uses, 1)])
 	print("время: %.1f с, несовпадений хода: %d" % [(Time.get_ticks_msec() - t0) / 1000.0, mismatches])
 	if rush:
 		print("спешка: %.1f%% фигур, упали на месте: %.1f%%" % [100.0 * rushed_n / maxi(placed_n, 1), 100.0 * panic_n / maxi(placed_n, 1)])
@@ -272,7 +291,7 @@ func _stone_rows() -> int:
 
 # Одна партия. Возвращает итог.
 func _play(max_pieces: int) -> Dictionary:
-	var res := {"win": false, "pieces": 0, "stars": 0, "clears": 0, "chain_sum": 0, "cascades": 0, "max_chain": 0}
+	var res := {"win": false, "pieces": 0, "stars": 0, "clears": 0, "chain_sum": 0, "cascades": 0, "max_chain": 0, "skill_uses": 0}
 	var lp: Dictionary = Levels.params(G.level)
 	lp.merge(G.level_override, true)
 	var t_model := 0.0
@@ -297,6 +316,9 @@ func _play(max_pieces: int) -> Dictionary:
 			if G.chain >= 2:
 				res.cascades += 1
 			res.max_chain = maxi(res.max_chain, G.chain)
+		if G.skill_charge >= G.HeroSkill.MAX and G.state == G.State.PLAYING:
+			res.skill_uses += 1  # 0.21: «приём» без действия — шкала сразу тратится
+			G.skill_charge = 0
 	res.pieces = G.pieces_used
 	if G.state == G.State.WIN:
 		res.win = true

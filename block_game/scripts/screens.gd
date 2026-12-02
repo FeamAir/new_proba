@@ -1556,18 +1556,10 @@ static func shards_word(n: int) -> String:
 	return I18n.forms("shards_forms", n)
 
 
+## 0.21: экран «почти получилось» — scripts/near_miss.gd (кнопки "retry" и "home" — здесь, в rects).
 func draw_lose() -> void:
 	rects.clear()
-	var H: float = g.H
-	g.draw_rect(Rect2(0, 0, g.W, H), Color(0.05, 0.03, 0.1, 0.78))
-	var y0 := H * 0.5 - 420.0
-	avatar(Vector2(g.W / 2.0, y0 + 110), 70)
-	_shadow_text(g.W / 2.0, y0 + 260, I18n.t("lose_title"), 54, g.TEXT)
-	_ctext(g.W / 2.0, y0 + 330, g.goal_status(), 34, g.CRYSTAL_COL)  # 0.18: кристаллы, кротёнок или тайник
-	_ctext(g.W / 2.0, y0 + 380, I18n.t("lose_hint"), 28, g.DIM)
-	if g.state_time > 0.8:
-		_button("retry", Rect2(110, y0 + 450, 500, 120), I18n.t("retry"), true, 46)
-		_button("home", Rect2(110, y0 + 590, 500, 96), I18n.t("home"), false, 36)
+	g.near.draw(g, self)
 
 
 func tap_end(pos: Vector2) -> void:
