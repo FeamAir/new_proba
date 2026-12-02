@@ -27,7 +27,8 @@ const STEPS := [
 	# 0.18: при первой встрече с новинкой (на любом уровне) — одно пояснение; special — что
 	# должно быть на поле (game.gd: bomb — кристалл-бомба, pet — цель «кротёнок», chest — тайник)
 	{"id": "sp_bomb", "special": "bomb", "text": "tut_bomb", "close": ALL, "hole": ["sp_bomb"], "hand": "tap_special", "info": true},
-	{"id": "sp_pet", "special": "pet", "text": "tut_pet", "close": ALL, "hole": ["sp_pet", "crystals"], "hand": "tap_special", "info": true},
+	# 0.21: кротёнок идёт к норке — новое пояснение (и тем, кто видел прежнее «Спаси кротёнка»)
+	{"id": "sp_pet_walk", "special": "pet", "text": "tut_pet", "close": ALL, "hole": ["sp_pet", "sp_door", "crystals"], "hand": "tap_special", "info": true},
 	{"id": "sp_chest", "special": "chest", "text": "tut_chest", "close": ALL, "hole": ["sp_chest"], "hand": "tap_special", "info": true},
 	# 0.19: один раз — «Меньше фигур — больше звёзд!» на счётчике справа. min_level — на любом уровне
 	# от 2-го (у тех, кто уже прошёл дальше, — на ближайшем), pieces — со второй фигуры уровня
@@ -269,6 +270,11 @@ func target(g, name: String) -> Rect2:
 			return special_rect(g, g.BOMB)
 		"sp_pet":
 			return special_rect(g, g.PET)
+		"sp_door":  # 0.21: норка в боковой стене и клетка у входа
+			if g.pet_door < 0:
+				return Rect2()
+			var ex: float = g.board_pos.x + (-C * 0.5 if g.pet_side < 0 else (g.COLS - 1) * C)
+			return Rect2(ex, g.board_pos.y + g.pet_door * C, C * 1.5, C).grow(6)
 		"sp_chest":
 			return special_rect(g, g.CHEST)
 		"star_goal":

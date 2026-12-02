@@ -20,13 +20,18 @@ const Levels := preload("res://scripts/levels.gd")
 const Specials := preload("res://scripts/specials.gd")
 const StarGoal := preload("res://scripts/star_goal.gd")
 const Tutorial := preload("res://scripts/tutorial.gd")
+const PetWalk := preload("res://scripts/pet_walk.gd")
 const SAVE := "user://save.cfg"
 ## Отпечаток полных раскладок 1–100 вместе с новинками (бомбы, кротёнок, тайник).
 ## Менять только вместе с осознанной правкой таблицы уровней или раскладки новинок.
 ## 0.18 (финальная подстройка сложности): обновлён намеренно — у 86 уровней из 11–100 новые зёрна
 ## (подобраны роботом с моделью «спешки»), у 21 уровня hang 2 вместо 1. Правила и генератор
 ## раскладки не менялись. Прежний отпечаток: 0e7a0d7cc72a25f2e12d06b22baceb3f.
-const GOLDEN_GOALS := "f2a699de138cda14f40863d78516f437"
+## 0.21: обновлён намеренно — кротёнок идёт к норке: он стоит на островке на высоте 6–8 рядов (новый камень
+## островка), а не на верхнем ряду камня; у уровней с кротёнком новые поля side, door, perch (подобраны
+## роботом). Камень, дыры и кристаллы уровней не менялись (tests/test_v010.gd GOLDEN_1_50 тот же).
+## Прежний отпечаток: f2a699de138cda14f40863d78516f437.
+const GOLDEN_GOALS := "2ae1be4c0199d05095c7d1b85cfef876"
 
 
 func check(cond: bool, msg: String) -> void:
@@ -180,7 +185,7 @@ func _test_texts() -> void:
 				miss.append(l + ":" + k)
 	check(miss.is_empty(), "тексты новинок есть на en и ru %s" % str(miss))
 	check(I18n.missing_keys().is_empty(), "ни одного непереведённого ключа")
-	check(I18n.t("goal_pet_start") == "Спаси кротёнка!", "ru: «Спаси кротёнка!»")
+	check(I18n.t("goal_pet_start") == "Доведи кротёнка до норки!", "ru: «Доведи кротёнка до норки!» (0.21)")
 	check(I18n.t("chest_open") % 4 == "ТАЙНИК! +4" and I18n.t("bomb_boom") == "БУМ!", "ru: «ТАЙНИК! +4», «БУМ!»")
 
 
@@ -380,25 +385,25 @@ func _test_bomb_chain_game() -> void:
 
 # ---------- Кротёнок ----------
 
+## 0.21: цель кротёнка стала другой — довести до норки (тесты шага, норки и запаса фигур —
+## tests/test_v021_goals.gd). Здесь — то, что осталось от 0.18: очистка ряда и взрыв его не убирают,
+## он падает вместе с опорой (в этих полях норки нет — pet_dir 0, кротёнок не шагает).
 func _test_pet() -> void:
-	print("— «Спаси кротёнка»")
+	print("— кротёнок: очистка ряда и взрыв его не убирают")
 	_blank("pet", 1)
 	g.board[idx(7, 3)] = g.CRYSTAL  # кристалл далеко — на этой цели не нужен
 	_row(13)
 	_row(12)
 	g.board[idx(4, 12)] = g.PET
 	_piece(3)  # квадрат 2×2 закрывает дыры обоих рядов
-	check(g.pet_depth() == 1 and not g.goal_done(), "кротёнок на глубине 1, цель не выполнена")
-	g.pieces_used = g.par - 1
+	check(g.pet_depth() == 1 and not g.goal_done(), "кротёнок стоит, цель не выполнена")
 	g.hard_drop()
 	check(g.state == g.State.CLEARING and g.clearing_rows.size() == 2, "очищаются оба ряда, в одном — кротёнок")
 	g.step(g.CLEAR_TIME + 0.01)
 	check(Specials.count(g.board, g.PET) == 1, "после очистки ряда кротёнок не пропал")
 	_settle()
-	check(g.board[idx(4, 13)] == g.PET, "кротёнок упал на самое дно")
-	check(g.state == g.State.WIN, "кротёнок на дне — победа (кристалл не нужен)")
-	check(g.last_stars == 3 and g.pieces_used == g.par, "звёзды за победу как обычно (par фигур — 3 звезды)")
-	check(StarGoal.goal(g.par, StarGoal.limit(g.par, 3) - 1) == [3, 1], "строка «до 3 звёзд» на уровне с кротёнком")
+	check(g.board[idx(4, 13)] == g.PET, "кротёнок упал вместе с опорой на дно")
+	check(g.state == g.State.PLAYING and not g.goal_done(), "на дне — ещё не победа (0.21: победа — в норке)")
 	# кротёнок во взрыве цел, падает дальше
 	_blank("pet", 1)
 	_row(13)
@@ -411,7 +416,7 @@ func _test_pet() -> void:
 	g.hard_drop()  # двойка — в дыру ряда 13
 	check(g.blast_bombs.size() == 1 and not g.blast_cells.has(idx(4, 12)), "взрыв рядом не трогает кротёнка")
 	_settle()
-	check(Specials.count(g.board, g.PET) == 1 and g.board[idx(4, 13)] == g.PET and g.state == g.State.WIN, "после взрыва кротёнок осыпался на дно — победа")
+	check(Specials.count(g.board, g.PET) == 1 and g.board[idx(4, 13)] == g.PET, "после взрыва кротёнок осыпался вниз")
 	# зверька нельзя «потерять» и в стопке рядов: много очисток подряд
 	_blank("pet", 1)
 	for y in range(9, 14):
@@ -424,7 +429,7 @@ func _test_pet() -> void:
 		_piece(0)
 		g.hard_drop()
 		_settle()
-	check(Specials.count(g.board, g.PET) == 1 and g.state == g.State.WIN, "5 рядов под кротёнком очищены по одному — он на дне, победа")
+	check(Specials.count(g.board, g.PET) == 1 and g.board[idx(3, 13)] == g.PET, "5 рядов под кротёнком очищены по одному — он на дне, цел")
 
 
 # ---------- Тайник ----------
@@ -555,7 +560,7 @@ func _test_assist() -> void:
 	g.start_level(n)
 	g.pieces_used = 2
 	g._lose()
-	check(g.goal_status() == I18n.t("lose_pet") % g.pet_depth(), "итог поражения: «Кротёнку до дна: N»")
+	check(g.goal_status() == I18n.t("lose_pet"), "итог поражения: «Кротёнок не дошёл до норки» (0.21)")
 
 
 # ---------- Робот ----------
@@ -587,6 +592,8 @@ func _test_bot_same() -> void:
 				b[(c.y + g.piece_pos.y) * g.COLS + c.x + g.piece_pos.x] = g.piece_type
 				ids[(c.y + g.piece_pos.y) * g.COLS + c.x + g.piece_pos.x] = g.next_piece_id + 1
 			Specials.resolve(b, ids, g.COLS, g.ROWS, g.EMPTY, g.FALL_ALL)
+			if g.goal == "pet":  # 0.21: после фигуры и каскадов кротёнок шагает (и снова каскад)
+				PetWalk.step_resolve(b, ids, g.COLS, g.ROWS, g.EMPTY, {"dir": g.pet_dir, "side": g.pet_side, "door": g.pet_door}, g.FALL_ALL)
 			g.hard_drop()
 			_settle()
 			cases += 1
@@ -620,8 +627,8 @@ func _test_tutorial() -> void:
 	g.start_level(nb)
 	check(g.tut.cur != "sp_bomb", "второй раз не показывается")
 	g.start_level(_first("pet"))
-	check(g.tut.cur == "sp_pet", "первый кротёнок — «Спаси кротёнка…»")
-	g.tut.seen["sp_pet"] = true
+	check(g.tut.cur == "sp_pet_walk", "первый кротёнок — «Кротёнок шагает после каждой фигуры…» (0.21)")
+	g.tut.seen["sp_pet_walk"] = true
 	g.start_level(_first("chest"))
 	check(g.tut.cur == "sp_chest", "первый тайник — «Очисти оба ряда тайника…»")
 	g.tut.seen["sp_chest"] = true

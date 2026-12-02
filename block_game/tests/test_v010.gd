@@ -41,12 +41,14 @@ func board_str(g) -> String:
 ## 0.18: прежняя раскладка без новинок (бомба и тайник стоят на клетках камня, кротёнок — на пустой
 ## клетке): по ней отпечаток GOLDEN_1_50 проверяет, что камень, дыры и кристаллы не сдвинулись.
 ## Полный отпечаток с новинками — в tests/test_v018_goals.gd.
+## 0.21: и новый камень островка кротёнка (game.gd pet_perch) — пустая клетка.
 func base_str(g) -> String:
 	var s := ""
-	for v in g.board:
+	for i in g.board.size():
+		var v: int = g.board[i]
 		if v == g.BOMB or v == g.CHEST:
 			v = g.STONE
-		elif v == g.PET:
+		elif v == g.PET or g.pet_perch.has(i):
 			v = g.EMPTY
 		s += str(v) + ","
 	return s
@@ -159,8 +161,8 @@ func _test_layouts(g) -> void:
 		for y in range(0, y0 - 1):
 			for x in g.COLS:
 				var v: int = g.board[y * g.COLS + x]
-				if v == g.EMPTY:
-					continue
+				if v == g.EMPTY or v == g.PET or g.pet_perch.has(y * g.COLS + x):
+					continue  # 0.21: кротёнок и его островок — не островки уровня
 				above += 1
 				if v == g.CRYSTAL:
 					gems_above += 1

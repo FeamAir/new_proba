@@ -2,27 +2,32 @@ extends RefCounted
 ## 0.21: умение героя — шкала у героя на панели и особый приём у каждого героя.
 ##
 ## Шкала (game.gd skill_charge, 0..MAX делений) заряжается от очистки, каскадов и взрывов (gain, GAINS):
-##   простая очистка (звено ×1) — 2 деления, звено каскада ×2 — 1, ×3 и выше — 3, каждый взрыв бомбы — 2.
-##   Так ряд с каскадом ×2 даёт 2 + 1 = 3 деления, каскад ×3 — 6, ряд с бомбой (звено ×2 и взрыв) — 3.
-##   Подобрано роботом tools/level_bot.gd в режиме «человек» (--tuck=1 --err=0.05 --pace=3 --slack=2,
-##   по 10 партий на уровень, приём тратится сразу): уровни 51–150 — 0,96 приёма за партию, 151–400 — 0,99,
-##   1–50 (короткие) — 0,44. Без делений за простую очистку (только каскады и бомбы) шкала за уровень
-##   набирала 2–5 делений — приём почти не выходил (0,01–0,02 за партию).
+##   простая очистка (звено ×1) — 2 деления, звено каскада ×2 — 2, ×3 и выше — 4, каждый взрыв бомбы — 3.
+##   Каскад ценится больше простой очистки (решение руководителя): ряд с каскадом ×2 даёт 2 + 2 = 4 деления,
+##   каскад ×3 — 8, ряд с бомбой (звено ×2 и взрыв) — 5. По прошлому замеру робота tools/level_bot.gd
+##   («человек»: --tuck=1 --err=0.05 --pace=3 --slack=2) это около 1,2 приёма за уровень.
+##   Прежняя таблица 2/1/3/2 давала 0,96–0,99 приёма за партию на уровнях 51–400, а только каскады и бомбы
+##   (без делений за простую очистку) — 0,01–0,02.
+## Шкалу заряжают и бонусы (add_charge, доля шкалы): бустер тайника «+50% умения» и «Фонарь Уха» (25% на старте).
 ## Когда шкала полная, герой светится; касание героя (или шкалы) включает прицел приёма:
 ##   Совёнок «Ночное зрение» (sight) — видны 3 следующие фигуры, выбранная становится текущей,
 ##     остальные две остаются в очереди (game.gd skill_queue) в прежнем порядке;
 ##   Аксолотль «Волна» (wave) — ряд, где 1–2 дыры: дыры заливаются водой (обычный голубой блок),
-##     ряд закрывается, дальше обычная очистка и каскады;
+##     ряд закрывается, дальше обычная очистка и каскады; дыру, куда кротёнок шагнёт следующим шагом
+##     (клетка шага и клетка, куда он с неё упадёт), волна не заливает — ряд с такой дырой не цель;
 ##   Щенок «Подкоп» (dig) — колонка: окно 1×3 сверху вниз от верхней занятой клетки, убираются
 ##     камень и блоки (кристаллы освобождаются), затем осыпание (gravity.gd); бомба, кротёнок и тайник
-##     не копаются — подкоп на них останавливается;
+##     не копаются — подкоп на них останавливается; на уровне с кротёнком не копается и порог норки —
+##     клетка под входом в норку (иначе кротёнку не на чем стоять у норки);
 ##   Котик «Искра» (spark) — клетка простого камня становится кристалл-бомбой (specials.gd).
 ## Прицел одной рукой: допустимые цели подсвечены, касание — выбор, второе касание той же цели или
 ## кнопка «✓» — приём, «✕» (или касание героя) — отмена, шкала не тратится. Пока идёт прицел,
-## фигура не падает (game.gd step). Приём не трогает счётчик фигур.
-## «Совиное время»: шкала, очередь фигур и всё поле — простые переменные game.gd, они входят в снимок
-## отмены (owl_time.gd) и откатываются вместе с фигурой. Состояние прицела здесь — не в снимке:
-## отмена фигуры сбрасывает прицел (game.gd undo_piece).
+## фигура не падает (game.gd step). Приём — не фигура: счётчик и запас фигур не тратятся, кротёнок
+## после приёма не шагает, таймер тайника не идёт (game.gd _after_chain → resume_piece).
+## «Совиное время»: шкала, очередь фигур, всё поле, кротёнок и тайник — простые переменные game.gd, они
+## входят в снимок отмены (owl_time.gd; снимок — перед фиксацией фигуры). Приём во время падения следующей
+## фигуры откатывается вместе с прошлой фигурой, шагом кротёнка после неё и таймером тайника.
+## Состояние прицела здесь — не в снимке: отмена фигуры сбрасывает прицел (game.gd undo_piece).
 ## Обучение: один раз при первом заполнении шкалы — облачко «Шкала полна! Коснись героя…»
 ## (ключ HINT в списке показанного обучения, tutorial.gd SKILL_HINT); пока оно на экране, фигура стоит.
 ## Робот-тестер (tools/level_bot.gd) приёмом не пользуется: par считается без него.
@@ -31,11 +36,12 @@ const I18n := preload("res://scripts/i18n.gd")
 const Gravity := preload("res://scripts/gravity.gd")
 const Specials := preload("res://scripts/specials.gd")
 const Tutorial := preload("res://scripts/tutorial.gd")
+const PetWalk := preload("res://scripts/pet_walk.gd")
 
 const MAX := 10             # делений в шкале
 ## Делений за звено очистки: line — простая очистка (звено ×1), x2 — звено каскада ×2,
 ## x3 — звено ×3 и выше, bomb — каждый взрыв кристалла-бомбы.
-const GAINS := {"line": 2, "x2": 1, "x3": 3, "bomb": 2}
+const GAINS := {"line": 2, "x2": 2, "x3": 4, "bomb": 3}
 const SIGHT_N := 3          # «Ночное зрение»: сколько фигур видно
 const WAVE_HOLES := 2       # «Волна»: сколько дыр в ряду можно залить
 const DIG_N := 3            # «Подкоп»: окно 1×3
@@ -127,6 +133,23 @@ func on_links(g, chain: int, bombs: int) -> void:
 			hint_t = 0.0
 
 
+## Бонус к шкале: доля k (0..1) шкалы, округлённая вверх до деления (25% → 3 из 10, 50% → 5).
+## Шкала заполнилась — как от очистки: свечение, звук, подсказка. Возвращает прибавку в делениях.
+func add_charge(g, k: float) -> int:
+	var add := mini(ceili(clampf(k, 0.0, 1.0) * MAX - 0.0001), MAX - int(g.skill_charge))
+	if add <= 0:
+		return 0
+	var was_full := full(g)
+	g.skill_charge = int(g.skill_charge) + add
+	if not was_full and full(g):
+		full_t = 0.0
+		g.play("levelup", 1.5, -8.0)
+		if g.tut.enabled and not g.tut.seen.has(HINT):
+			hint_on = true
+			hint_t = 0.0
+	return add
+
+
 func _hint_done(g) -> void:
 	if not hint_on:
 		return
@@ -167,8 +190,8 @@ static func wave_holes(board: Array, cols: int, y: int) -> Array:
 
 
 ## Клетки, которые убирает «Подкоп» в колонке x: окно 1×3 от верхней занятой клетки,
-## останавливается на бомбе, кротёнке и тайнике.
-static func dig_cells(board: Array, cols: int, rows: int, x: int) -> Array:
+## останавливается на бомбе, кротёнке, тайнике и на клетках keep (порог норки, keep_cells).
+static func dig_cells(board: Array, cols: int, rows: int, x: int, keep: Array = []) -> Array:
 	var y0 := -1
 	for y in rows:
 		if board[y * cols + x] != -1:
@@ -181,7 +204,7 @@ static func dig_cells(board: Array, cols: int, rows: int, x: int) -> Array:
 		var v: int = board[y * cols + x]
 		if v == -1:
 			continue
-		if v == Specials.BOMB or v == Specials.PET or v == Specials.CHEST:
+		if v == Specials.BOMB or v == Specials.PET or v == Specials.CHEST or keep.has(y * cols + x):
 			break
 		out.append(y * cols + x)
 	return out
@@ -193,6 +216,33 @@ static func spark_cells(board: Array) -> Array:
 		if board[i] == Specials.STONE:
 			out.append(i)
 	return out
+
+
+## Клетки, которые «Подкоп» не трогает сверх бомбы/кротёнка/тайника: порог норки — клетка под входом.
+static func keep_cells(g) -> Array:
+	if g.goal != Specials.GOAL_PET or int(g.pet_side) == 0 or int(g.pet_door) < 0 or int(g.pet_door) + 1 >= g.ROWS:
+		return []
+	return [(int(g.pet_door) + 1) * g.COLS + PetWalk.edge_x(int(g.pet_side), g.COLS)]
+
+
+## Пустые клетки, куда кротёнок шагнёт следующим шагом (клетка шага и место после падения):
+## «Волна» их не заливает.
+static func pet_path(g) -> Array:
+	if g.goal != Specials.GOAL_PET or g.pet_home:
+		return []
+	var pi := PetWalk.find(g.board)
+	if pi < 0:
+		return []
+	var t := PetWalk.target(g.board, g.COLS, g.ROWS, g.EMPTY, pi, int(g.pet_dir), int(g.pet_side), int(g.pet_door))
+	var out: Array = []
+	for k in ["land", "to"]:
+		if int(t[k]) >= 0 and not out.has(int(t[k])):
+			out.append(int(t[k]))
+	return out
+
+
+func dig_for(g, x: int) -> Array:
+	return dig_cells(g.board, g.COLS, g.ROWS, x, keep_cells(g))
 
 
 func _busy(g) -> Array:
@@ -211,12 +261,12 @@ func targets_for(g, k: String) -> Array:
 		"sight":
 			return range(SIGHT_N)
 		"wave":
-			return wave_rows(g.board, g.COLS, g.ROWS, _busy(g))
+			return wave_rows(g.board, g.COLS, g.ROWS, _busy(g) + pet_path(g))
 		"dig":
 			var out: Array = []
 			var busy := _busy(g)
 			for x in g.COLS:
-				var cells := dig_cells(g.board, g.COLS, g.ROWS, x)
+				var cells := dig_for(g, x)
 				if not cells.is_empty() and not _overlaps(cells, busy):
 					out.append(x)
 			return out
@@ -337,7 +387,7 @@ func _do_wave(g, y: int) -> void:
 
 
 func _do_dig(g, x: int) -> void:
-	var cells := dig_cells(g.board, g.COLS, g.ROWS, x)
+	var cells := dig_for(g, x)
 	var freed := 0
 	var lowest := 0
 	var last_at := Vector2.ZERO
@@ -505,7 +555,7 @@ func draw(g) -> void:
 					g._draw_block(bp + Vector2(i % g.COLS, i / g.COLS) * C, C, WATER, true)
 		"dig":
 			for x in targets:
-				var cells := dig_cells(g.board, g.COLS, g.ROWS, x)
+				var cells := dig_for(g, x)
 				var y0: int = cells[0] / g.COLS
 				var y1: int = cells[-1] / g.COLS
 				var r := Rect2(bp + Vector2(x * C, y0 * C), Vector2(C, (y1 - y0 + 1) * C))

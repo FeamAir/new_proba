@@ -31,6 +31,14 @@ extends RefCounted
 ##           С зала 2: кротёнок 2–3 уровня на зал, тайник 1–2. Уровни выбраны роботом так,
 ##           чтобы новая цель была не легче прежней (фигур на победу столько же или больше)
 ##   chest — 1: бонусный тайник на обычном уровне (в случайной паре рядов камня), 3–5 осколков
+## Новинки 0.21 (docs/plan_0_21_hook.md):
+##   goal "pet" — «Кротёнок идёт к норке» (scripts/pet_walk.gd): кротёнок на островке на высоте 6–8 рядов
+##           (perch — высота, иначе по зерну), норка в боковой стене side (-1 левая, 1 правая) на door-м ряду
+##           снизу (2–4); без door ряд выбирается так, чтобы сам он до норки не дошёл. Запас фигур moves —
+##           по умолчанию PetWalk.moves_for(par) = max(par × 2, par + 14). side, door и par подобраны роботом
+##           (--set=moves:200, 30 партий «хорошей игры» и 30 «человека» на каждую из 6 пар side/door).
+##   boost — бустер бонусного тайника: "bomb", "sticks", "skill", "calm" (scripts/chest_boost.gd);
+##           без поля — по зерну. Тайник надо открыть за 8 фигур, иначе он застывает.
 ##   bomb  — кристаллов-бомб в камне (1–2), с зала 3 на ~40% уровней: очищен ряд с бомбой —
 ##           взрыв 3×3 (ещё одно звено каскада), бомбы рядом взрываются цепочкой
 ##   par уровней с новинками пересчитан роботом tools/level_bot.gd (он знает новые правила):
@@ -85,41 +93,41 @@ const LEVELS := [
 	# 12: отдых
 	{"rows": 2, "h2": 0.3, "c": 4, "deep": 0, "hang": 1, "par": 2, "seed": 1037602, "rest": true},
 	# 13–16
-	{"rows": 3, "h2": 0.55, "c": 6, "deep": 1, "hang": 0, "goal": "pet", "par": 5, "seed": 1464437, "h3": 0.5},
+	{"rows": 3, "h2": 0.55, "c": 6, "deep": 1, "hang": 0, "goal": "pet", "par": 8, "seed": 1464437, "h3": 0.5, "side": -1, "door": 4},
 	{"rows": 3, "h2": 0.6, "c": 6, "deep": 2, "hang": 1, "h3": 1.0, "par": 5, "seed": 843982},
 	{"rows": 3, "h2": 0.5, "c": 6, "deep": 1, "hang": 1, "h3": 1.0, "par": 5, "seed": 1166088},
 	{"rows": 3, "h2": 0.55, "c": 7, "deep": 1, "hang": 0, "h3": 0.5, "goal": "chest", "par": 6, "seed": 545633},
 	# 17: отдых
 	{"rows": 2, "h2": 0.4, "c": 5, "deep": 0, "hang": 1, "par": 4, "seed": 2857590, "rest": true},
 	# 18–22
-	{"rows": 3, "h2": 0.6, "c": 7, "deep": 1, "hang": 1, "h3": 1.0, "chest": 1, "par": 5, "seed": 980387},
-	{"rows": 3, "h2": 0.6, "c": 7, "deep": 2, "hang": 1, "h3": 1.0, "goal": "pet", "par": 7, "seed": 778848},
+	{"rows": 3, "h2": 0.6, "c": 7, "deep": 1, "hang": 1, "h3": 1.0, "chest": 1, "par": 5, "seed": 980387, "boost": "sticks"},
+	{"rows": 3, "h2": 0.6, "c": 7, "deep": 2, "hang": 1, "h3": 1.0, "goal": "pet", "par": 8, "seed": 778848, "side": 1, "door": 4},
 	{"rows": 3, "h2": 0.65, "c": 7, "deep": 2, "hang": 1, "h3": 1.0, "par": 7, "seed": 1938786},
 	{"rows": 3, "h2": 0.7, "c": 8, "deep": 2, "hang": 0, "h3": 1.0, "goal": "chest", "par": 6, "seed": 1108873},
-	{"rows": 3, "h2": 0.75, "c": 8, "deep": 2, "hang": 1, "h3": 1.0, "bomb": 1, "goal": "pet", "par": 7, "seed": 3106643},
+	{"rows": 3, "h2": 0.75, "c": 8, "deep": 2, "hang": 1, "h3": 1.0, "bomb": 1, "goal": "pet", "par": 8, "seed": 3106643, "side": -1, "door": 2},
 	# 23: отдых
 	{"rows": 3, "h2": 0.5, "c": 6, "deep": 1, "hang": 1, "h3": 0.5, "par": 5, "seed": 391608, "rest": true},
 	# 24–28
 	{"rows": 3, "h2": 0.75, "c": 8, "deep": 2, "hang": 1, "par": 5, "seed": 2913023, "h3": 1.0},
-	{"rows": 3, "h2": 0.8, "c": 8, "deep": 2, "hang": 1, "bomb": 1, "goal": "pet", "par": 6, "seed": 1140549, "h3": 1.0},
+	{"rows": 3, "h2": 0.8, "c": 8, "deep": 2, "hang": 1, "bomb": 1, "goal": "pet", "par": 8, "seed": 1140549, "h3": 1.0, "side": -1, "door": 4},
 	{"rows": 4, "h2": 0.85, "c": 8, "deep": 3, "hang": 1, "h3": 1.0, "par": 8, "seed": 1357926},
-	{"rows": 4, "h2": 0.9, "c": 8, "deep": 3, "hang": 1, "h3": 1.0, "bomb": 1, "goal": "pet", "par": 7, "seed": 1784761},
+	{"rows": 4, "h2": 0.9, "c": 8, "deep": 3, "hang": 1, "h3": 1.0, "bomb": 1, "goal": "pet", "par": 8, "seed": 1784761, "side": -1, "door": 3},
 	{"rows": 4, "h2": 0.9, "c": 8, "deep": 3, "hang": 1, "par": 8, "seed": 1792680, "h3": 1.0},
 	# 29: отдых
 	{"rows": 3, "h2": 0.5, "c": 6, "deep": 1, "hang": 1, "h3": 0.5, "par": 4, "seed": 1067496, "rest": true},
 	# 30: рубеж
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 3, "hang": 0, "h3": 1.0, "bomb": 1, "par": 9, "seed": 551770},
 	# 31–35: двойные дыры во всех рядах, глубже кристаллы
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 3, "hang": 1, "h3": 1.5, "chest": 1, "par": 7, "seed": 559689},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 3, "hang": 1, "h3": 1.5, "chest": 1, "par": 7, "seed": 559689, "boost": "bomb"},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 3, "hang": 2, "h3": 1.5, "par": 7, "seed": 2033814},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 10, "seed": 1937004},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 20, "seed": 1937004, "side": 1, "door": 2, "perch": 8, "moves": 48},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.5, "par": 9, "seed": 269259},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.5, "bomb": 2, "par": 8, "seed": 1429197},
 	# 36: отдых
 	{"rows": 3, "h2": 0.6, "c": 6, "deep": 1, "hang": 1, "par": 5, "seed": 494555, "rest": true},
 	# 37–41
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.5, "goal": "chest", "par": 9, "seed": 1968680},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 8, "seed": 2395515},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 8, "seed": 2395515, "side": -1, "door": 3},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 1, "par": 11, "seed": 1146686, "h3": 1.5},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 1, "h3": 1.5, "par": 9, "seed": 421502},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 1, "h3": 1.5, "bomb": 1, "par": 11, "seed": 2419272},
@@ -127,26 +135,26 @@ const LEVELS := [
 	{"rows": 3, "h2": 0.7, "c": 7, "deep": 2, "hang": 1, "h3": 0.5, "par": 7, "seed": 542069, "rest": true},
 	# 43–47
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 2, "bomb": 2, "par": 9, "seed": 549988, "h3": 1.5},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 10, "seed": 2024113},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 8, "seed": 2024113, "side": 1, "door": 2},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 1.5, "par": 10, "seed": 1194200},
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 8, "seed": 1725764},
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 1.5, "chest": 1, "par": 10, "seed": 1314767},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "pet", "par": 18, "seed": 1725764, "side": 1, "door": 2, "perch": 7},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 1.5, "chest": 1, "par": 10, "seed": 1314767, "boost": "calm"},
 	# 48: отдых
 	{"rows": 3, "h2": 0.8, "c": 7, "deep": 2, "hang": 1, "h3": 0.5, "par": 7, "seed": 1636873, "rest": true},
 	# 49–50: финал зала
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 1.5, "bomb": 1, "goal": "chest", "par": 11, "seed": 2901540},
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 1.5, "goal": "pet", "par": 11, "seed": 2176356},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 1.5, "goal": "pet", "par": 15, "seed": 2176356, "side": 1, "door": 3, "perch": 7, "moves": 36},
 	# 51–54: Сапфировый грот — «островки» камня над полем (поле isl), h3 больше 1
-	{"rows": 4, "h2": 0.9, "c": 8, "deep": 3, "hang": 1, "h3": 2.0, "isl": 2, "chest": 1, "par": 13, "seed": 2079546},
+	{"rows": 4, "h2": 0.9, "c": 8, "deep": 3, "hang": 1, "h3": 2.0, "isl": 2, "chest": 1, "par": 13, "seed": 2079546, "boost": "skill"},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 2, "h3": 2.0, "isl": 1, "bomb": 1, "goal": "chest", "par": 12, "seed": 3030026},
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "goal": "pet", "par": 12, "seed": 2723758},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "goal": "pet", "par": 7, "seed": 2723758, "side": -1, "door": 3},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 2, "h3": 2.0, "isl": 2, "bomb": 2, "par": 12, "seed": 2312761},
 	# 55: отдых (низкое поле, островки осыпаются каскадом)
 	{"rows": 3, "h2": 0.7, "c": 7, "deep": 2, "hang": 1, "h3": 1.0, "isl": 2, "par": 12, "seed": 1168661, "rest": true},
 	# 56–60: островки, узкий колодец (поле well); 60 — рубеж
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "isl": 1, "goal": "chest", "par": 12, "seed": 3375889},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "bomb": 2, "par": 10, "seed": 765583},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "isl": 2, "ic": 1, "goal": "pet", "par": 11, "seed": 3286998},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "isl": 2, "ic": 1, "goal": "pet", "par": 20, "seed": 3286998, "side": 1, "door": 2},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "isl": 1, "par": 12, "seed": 990879},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 7, "hang": 0, "h3": 2.0, "bomb": 1, "par": 14, "seed": 2255546},
 	# 61: отдых. Янтарные копи — кристаллы на островках (поле ic)
@@ -154,59 +162,59 @@ const LEVELS := [
 	# 62–65
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 1, "h3": 2.0, "isl": 2, "ic": 1, "bomb": 2, "par": 10, "seed": 490991},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 5, "hang": 2, "h3": 2.0, "isl": 2, "ic": 2, "par": 11, "seed": 3117135},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "isl": 1, "ic": 1, "goal": "pet", "par": 9, "seed": 2391951},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "isl": 2, "ic": 2, "chest": 1, "bomb": 2, "par": 15, "seed": 1666767},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "isl": 1, "ic": 1, "goal": "pet", "par": 22, "seed": 2391951, "side": 1, "door": 2},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "isl": 2, "ic": 2, "chest": 1, "bomb": 2, "par": 15, "seed": 1666767, "boost": "bomb"},
 	# 66: отдых
 	{"rows": 3, "h2": 0.8, "c": 7, "deep": 2, "hang": 1, "h3": 1.0, "isl": 3, "ic": 2, "par": 9, "seed": 2826705, "rest": true},
 	# 67–70
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "isl": 1, "ic": 1, "par": 14, "seed": 949502},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 3, "isl": 2, "ic": 2, "bomb": 1, "goal": "chest", "par": 11, "seed": 2528356},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "isl": 2, "ic": 2, "goal": "pet", "par": 13, "seed": 1488985},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "isl": 2, "ic": 2, "goal": "pet", "par": 22, "seed": 1488985, "side": -1, "door": 2},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "isl": 3, "ic": 3, "bomb": 2, "goal": "chest", "par": 12, "seed": 2648923},
 	# 71: Лунное озеро — узкие колодцы
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 5, "hang": 2, "h3": 2.0, "well": 4, "chest": 1, "bomb": 1, "par": 12, "seed": 2656842},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 5, "hang": 2, "h3": 2.0, "well": 4, "chest": 1, "bomb": 1, "par": 12, "seed": 2656842, "boost": "sticks"},
 	# 72: отдых
 	{"rows": 3, "h2": 0.8, "c": 7, "deep": 2, "hang": 1, "h3": 1.0, "well": 2, "isl": 2, "ic": 1, "par": 9, "seed": 1931658, "rest": true},
 	# 73–76
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "bomb": 2, "goal": "pet", "par": 13, "seed": 3196325},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "bomb": 2, "goal": "pet", "par": 8, "seed": 3196325, "side": 1, "door": 2},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 0, "h3": 2.0, "well": 4, "goal": "chest", "par": 15, "seed": 1738038},
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "goal": "pet", "par": 12, "seed": 2688518},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "goal": "pet", "par": 8, "seed": 2688518, "side": -1, "door": 3},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "bomb": 2, "par": 13, "seed": 2486979},
 	# 77: отдых
 	{"rows": 3, "h2": 0.9, "c": 8, "deep": 3, "hang": 1, "h3": 1.0, "isl": 3, "ic": 2, "par": 8, "seed": 3123272, "rest": true},
 	# 78–80
-	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "goal": "pet", "par": 14, "seed": 1874443},
+	{"rows": 5, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 4, "goal": "pet", "par": 17, "seed": 1874443, "side": 1, "door": 2},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 4, "bomb": 1, "par": 12, "seed": 1568175},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 7, "hang": 2, "h3": 2.0, "well": 4, "goal": "chest", "par": 11, "seed": 2728113},
 	# 81–82: Гнездо светлячков — всё вместе
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "chest": 1, "bomb": 2, "par": 14, "seed": 3469135},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "chest": 1, "bomb": 2, "par": 14, "seed": 3469135, "boost": "calm"},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "isl": 2, "ic": 2, "par": 11, "seed": 2534493},
 	# 83: отдых
 	{"rows": 3, "h2": 0.9, "c": 8, "deep": 3, "hang": 1, "h3": 1.0, "isl": 3, "ic": 3, "par": 10, "seed": 971477, "rest": true},
 	# 84–87
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "isl": 1, "bomb": 2, "goal": "pet", "par": 10, "seed": 2864518},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 2, "h3": 2.0, "isl": 1, "bomb": 2, "goal": "pet", "par": 8, "seed": 2864518, "side": -1, "door": 2},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "goal": "chest", "par": 16, "seed": 3500811},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "well": 3, "isl": 2, "ic": 2, "par": 10, "seed": 2775627},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 4, "bomb": 1, "par": 15, "seed": 3097733},
 	# 88: отдых
 	{"rows": 3, "h2": 1.0, "c": 8, "deep": 3, "hang": 1, "h3": 1.0, "well": 2, "isl": 2, "ic": 2, "par": 9, "seed": 2372549, "rest": true},
 	# 89–90
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 2, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "bomb": 2, "goal": "pet", "par": 15, "seed": 1961552},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 2, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "bomb": 2, "goal": "pet", "par": 24, "seed": 1961552, "side": 1, "door": 2},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "bomb": 1, "par": 12, "seed": 3749864},
 	# 91–92: Корона кристаллов
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "chest": 1, "par": 13, "seed": 3757783},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 6, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "chest": 1, "par": 13, "seed": 3757783, "boost": "bomb"},
 	{"rows": 5, "h2": 1.0, "c": 8, "deep": 7, "hang": 0, "h3": 2.0, "well": 4, "bomb": 2, "par": 14, "seed": 3660973},
 	# 93: отдых
 	{"rows": 3, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.0, "isl": 3, "ic": 3, "par": 15, "seed": 1469583, "rest": true},
 	# 94–97 (с 95-го — круг «Бесконечных глубин»)
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 2, "ic": 2, "goal": "pet", "par": 17, "seed": 3153166},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 2, "ic": 2, "goal": "pet", "par": 22, "seed": 3153166, "side": -1, "door": 3, "perch": 7, "moves": 50},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 2, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "bomb": 1, "goal": "chest", "par": 14, "seed": 2532711},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 2, "h3": 2.0, "well": 3, "isl": 2, "ic": 1, "goal": "chest", "par": 14, "seed": 3692649},
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "bomb": 2, "goal": "pet", "par": 16, "seed": 2548549},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "bomb": 2, "goal": "pet", "par": 22, "seed": 2548549, "side": 1, "door": 2},
 	# 98: отдых
 	{"rows": 3, "h2": 1.0, "c": 8, "deep": 4, "hang": 1, "h3": 1.0, "isl": 3, "ic": 2, "bomb": 1, "par": 9, "seed": 2661197, "rest": true},
 	# 99–100: финал
-	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "chest": 1, "par": 13, "seed": 2145471},
+	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 1, "ic": 1, "chest": 1, "par": 13, "seed": 2145471, "boost": "skill"},
 	{"rows": 4, "h2": 1.0, "c": 8, "deep": 7, "hang": 1, "h3": 2.0, "well": 3, "isl": 2, "ic": 2, "bomb": 2, "par": 18, "seed": 1210829},
 ]
 

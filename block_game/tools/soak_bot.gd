@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## Сторож (watch) после каждого шага игры проверяет, что игра не «замёрзла»:
 ##   * PLAYING без фигуры дольше 0,5 с (фигура не появляется, ввод не принимается);
-##   * фигура не двигается дольше max(4 с, 3 интервала падения) вне паузы и не по обучению;
+##   * фигура не двигается дольше max(4 с, 3 интервала падения) вне паузы, не по обучению и не в прицеле
+##     приёма героя (0.21: прицел держит фигуру, пока игрок выбирает; робот выбирает цель или отменяет);
 ##   * анимация каскада (CLEARING / SETTLE) идёт дольше 5 с без пояснения обучения;
 ##   * Engine.time_scale не 1, замедление праздника дольше положенного.
 ## Замеры: время шага игры (логика), время кадра (рисование), память, число объектов и узлов,
@@ -138,7 +139,7 @@ func _watch(dt: float) -> void:
 		else:
 			pieceless_t = 0.0
 		var m := "%d|%d|%s|%d" % [g.level, g.pieces_used, str(g.piece_pos), int(g.has_piece)]
-		if m != mark or g.tut.holds_fall():
+		if m != mark or g.tut.holds_fall() or g.skill.holds():  # 0.21: прицел приёма героя / подсказка — фигура стоит законно
 			mark = m
 			mark_t = 0.0
 		else:
@@ -266,6 +267,16 @@ func _press_btn(n: String) -> void:
 
 func _play() -> void:
 	if not g.has_piece:
+		return
+	if g.skill.aiming:  # 0.21: прицел приёма героя (включён касанием героя) — выбрать цель и применить или отменить
+		if g.skill.aim_t > 0.4:
+			if rng.randf() < 0.5 or g.skill.targets.is_empty():
+				_ev("skill_cancel")
+				g.skill.cancel(g)
+			else:
+				_ev("skill_use")
+				g.skill.select(g, g.skill.targets[rng.randi_range(0, g.skill.targets.size() - 1)])
+				g.skill.confirm(g)
 		return
 	if g.tut.is_info():
 		if g.tut.t > 0.5:

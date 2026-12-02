@@ -786,7 +786,7 @@ static func has(key: String) -> bool:
 
 ## Словари языка l: основной и блоки версий (0.15, 0.16, 0.17, 0.18, 0.18 «праздник каскада», 0.19 «звёзды», 0.21 «умение героя»)
 static func _dicts(l: String) -> Array:
-	return [STR.get(l, {}), STR_015.get(l, {}), STR_016.get(l, {}), STR_017_TOUR.get(l, {}), STR_018.get(l, {}), STR_018_FUN.get(l, {}), STR_018_GOALS.get(l, {}), STR_PRIVACY.get(l, {}), STR_019_STARS.get(l, {}), STR_021_SKILL.get(l, {})]
+	return [STR.get(l, {}), STR_015.get(l, {}), STR_016.get(l, {}), STR_017_TOUR.get(l, {}), STR_018.get(l, {}), STR_018_FUN.get(l, {}), STR_018_GOALS.get(l, {}), STR_PRIVACY.get(l, {}), STR_019_STARS.get(l, {}), STR_021_SKILL.get(l, {}), STR_021_GOALS.get(l, {})]
 
 
 ## Есть ли ключ в языке l (в основном словаре или в блоках версий)
@@ -1448,33 +1448,27 @@ const STR_018_FUN := {
 ## итог поражения, награда за тайник, подсказки при первой встрече (scripts/tutorial.gd).
 const STR_018_GOALS := {
 	"en": {
-		"goal_pet_start": "Rescue the mole!",
 		"goal_chest_start": "Open the amber cache!",
 		"bomb_boom": "BOOM!",
 		"bomb_chain": "BOOM ×%d!",
 		"chest_open": "CACHE! +%d",
 		"panel_pet": "MOLE",
 		"panel_chest": "CACHE",
-		"lose_pet": "Mole to the bottom: %d",
 		"lose_chest": "Cache: %d of %d",
 		"win_chest": "cache +%d",
 		"tut_bomb": "Fire crystal: clear its row and it blasts 3×3!",
-		"tut_pet": "Rescue the mole: bring it down to the very bottom",
 		"tut_chest": "Clear both rows of the amber cache: shards inside",
 	},
 	"ru": {
-		"goal_pet_start": "Спаси кротёнка!",
 		"goal_chest_start": "Открой янтарный тайник!",
 		"bomb_boom": "БУМ!",
 		"bomb_chain": "БУМ ×%d!",
 		"chest_open": "ТАЙНИК! +%d",
 		"panel_pet": "КРОТЁНОК",
 		"panel_chest": "ТАЙНИК",
-		"lose_pet": "Кротёнку до дна: %d",
 		"lose_chest": "Тайник: %d из %d",
 		"win_chest": "тайник +%d",
 		"tut_bomb": "Огненный кристалл: очисти его ряд — взрыв 3×3!",
-		"tut_pet": "Спаси кротёнка: доведи его до самого дна",
 		"tut_chest": "Очисти оба ряда тайника — внутри осколки",
 	},
 }
@@ -1611,5 +1605,67 @@ const STR_021_SKILL := {
 		"say_kitten_near_0": "Мур, чуть-чуть!",
 		"say_kitten_near_1": "Ещё попытку!",
 		"say_kitten_near_2": "Мы почти смогли!",
+	},
+}
+
+
+# ---------- 0.21: кротёнок идёт к норке, тайник с бустером, «Фонарь Уха» ----------
+## Кротёнок (scripts/pet_walk.gd): надпись на старте, итог поражения, подсказка при первой встрече,
+## «осталось» на панели. Бустеры (scripts/chest_boost.gd): название (надпись при применении и в окне
+## выбора) и пояснение (_d). Фонарь (scripts/lantern.gd): подпись, что даёт ступень, «погас».
+const STR_021_GOALS := {
+	"en": {
+		"goal_pet_start": "Lead the mole home!",
+		"lose_pet": "The mole didn't reach its burrow",
+		"tut_pet": "The mole takes a step after every piece. Build it a bridge or stairs to the glowing burrow!",
+		"panel_pet_left": "left",
+		"pet_home": "HOME!",
+		"boost_pet_popup": "+%d pieces for the mole",
+		"boost_bomb": "Bomb in hand!",
+		"boost_bomb_d": "Next piece blasts 3×3",
+		"boost_sticks": "Three sticks!",
+		"boost_sticks_d": "Next 3 pieces are straight",
+		"boost_skill": "+50% skill!",
+		"boost_skill_d": "Fills the hero's skill bar",
+		"boost_calm": "20 s calm!",
+		"boost_calm_d": "No speed-up for 20 seconds",
+		"chest_frozen": "The cache froze…",
+		"boost_pick_title": "Pick a booster",
+		"boost_pick_sub": "It works at the start of the next level",
+		"lantern_title": "Uh's Lantern %d/%d",
+		"lantern_perk_0": "Win on the first try to light it",
+		"lantern_perk_1": "Skill bar starts at 25%",
+		"lantern_perk_2": "Skill 25% + a bomb on the field",
+		"lantern_perk_3": "Skill, bomb, +%d shards a win",
+		"lantern_out": "Uh's lantern went out",
+		"lantern_out_sub": "A first-try win will light it again",
+		"win_lantern": "lantern +%d",
+	},
+	"ru": {
+		"goal_pet_start": "Доведи кротёнка до норки!",
+		"lose_pet": "Кротёнок не дошёл до норки",
+		"tut_pet": "Кротёнок шагает после каждой фигуры. Построй ему мост или лесенку к светящейся норке!",
+		"panel_pet_left": "осталось",
+		"pet_home": "ДОМА!",
+		"boost_pet_popup": "+%d фигур кротёнку",
+		"boost_bomb": "Бомба в руку!",
+		"boost_bomb_d": "Следующая фигура взорвётся 3×3",
+		"boost_sticks": "Три палочки!",
+		"boost_sticks_d": "3 следующие фигуры — прямые",
+		"boost_skill": "+50% умения!",
+		"boost_skill_d": "Заполняет шкалу умения героя",
+		"boost_calm": "20 секунд без разгона!",
+		"boost_calm_d": "Скорость не растёт 20 секунд",
+		"chest_frozen": "Тайник застыл…",
+		"boost_pick_title": "Выбери бустер",
+		"boost_pick_sub": "Сработает в начале следующего уровня",
+		"lantern_title": "Фонарь Уха %d/%d",
+		"lantern_perk_0": "Победи с первой попытки — и он загорится",
+		"lantern_perk_1": "Шкала умения с 25%",
+		"lantern_perk_2": "Умение 25% и бомба на поле",
+		"lantern_perk_3": "Умение, бомба, +%d осколков",
+		"lantern_out": "Фонарь Уха погас",
+		"lantern_out_sub": "Победа с первой попытки зажжёт его снова",
+		"win_lantern": "фонарь +%d",
 	},
 }

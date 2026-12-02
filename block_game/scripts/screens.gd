@@ -1536,6 +1536,8 @@ func draw_win() -> void:
 			parts.append(I18n.t("win_chains") % rw.chains)
 		if rw.get("chest", 0) > 0:  # 0.18: осколки из янтарного тайника
 			parts.append(I18n.t("win_chest") % rw.chest)
+		if rw.get("lantern", 0) > 0:  # 0.21: «Фонарь Уха» на 3-й ступени
+			parts.append(I18n.t("win_lantern") % rw.lantern)
 		var line := " · ".join(parts)  # 0.18: с тайником строка длиннее — шрифт ужимается по ширине
 		_ctext(box.get_center().x, box.position.y + 136, line, g.assist_ui.fit(line, 24, box.size.x - 30) if g.assist_ui else 24, g.DIM, box.size.x - 20)
 		if rw.get("gift", 0) > 0:  # 0.9: подарок новичку — ярлык на нижнем краю

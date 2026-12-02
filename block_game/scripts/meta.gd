@@ -260,6 +260,12 @@ var trophy_dates: Dictionary = {}
 ## Сколько кубков уже «появилось» на полке (камера один раз подлетает к полке при возвращении домой).
 ## В старом сохранении поля нет (0): при первом входе в дом полка покажется со всеми кубками.
 var trophy_seen := 0
+## 0.21: «Фонарь Уха» (scripts/lantern.gd): ступень 0..3 и уровень последнего поражения (победа на нём —
+## уже не с первой попытки; 0 — нет). boost_next — бустер из тайника-цели на следующий уровень
+## (scripts/chest_boost.gd, "" — нет). В старом сохранении полей нет — фонарь не горит.
+var lantern := 0
+var lantern_fail := 0
+var boost_next := ""
 
 
 # ---------- Залы ----------
@@ -1133,6 +1139,9 @@ func save_to(cfg: ConfigFile) -> void:
 	cfg.set_value("meta", "names", names)
 	cfg.set_value("meta", "trophy_dates", trophy_dates)
 	cfg.set_value("meta", "trophy_seen", trophy_seen)
+	cfg.set_value("meta", "lantern", lantern)  # 0.21
+	cfg.set_value("meta", "lantern_fail", lantern_fail)
+	cfg.set_value("meta", "boost_next", boost_next)
 
 
 func load_from(cfg: ConfigFile) -> void:
@@ -1199,6 +1208,13 @@ func load_from(cfg: ConfigFile) -> void:
 				trophy_dates[n] = td[k]
 	var ts = cfg.get_value("meta", "trophy_seen", 0)
 	trophy_seen = clampi(int(ts), 0, HALL_COUNT) if (ts is int or ts is float) else 0
+	# 0.21: «Фонарь Уха» и бустер на следующий уровень; в старом сохранении их нет
+	var ln = cfg.get_value("meta", "lantern", 0)
+	lantern = clampi(int(ln), 0, 3) if (ln is int or ln is float) else 0
+	var lf = cfg.get_value("meta", "lantern_fail", 0)
+	lantern_fail = maxi(0, int(lf)) if (lf is int or lf is float) else 0
+	var bn = cfg.get_value("meta", "boost_next", "")
+	boost_next = bn if bn is String and bn in ["bomb", "sticks", "skill", "calm"] else ""
 	decor_owned = []
 	var dow = cfg.get_value("meta", "decor_owned", [])
 	if dow is Array:

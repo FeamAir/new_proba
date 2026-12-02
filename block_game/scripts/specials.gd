@@ -10,9 +10,10 @@ extends RefCounted
 ##   Каждый взрыв — отдельное звено каскада (links): очищен ряд с бомбой — «КАСКАД ×2».
 ##   Бомбы ставятся (place) прежде всего туда, где взрыв помогает каскаду: под рядами с висячим
 ##   блоком, над рядом, все дыры которого попадают в квадрат взрыва (их засыплет сверху).
-## Кротёнок (PET, цель "goal": "pet") — одиночная клетка, сидит на камне и осыпается вниз,
-##   как отдельный камешек. Очистка ряда и взрыв его не трогают: ряд очищается вокруг него.
-##   Цель — довести его до самого нижнего ряда.
+## Кротёнок (PET, цель "goal": "pet") — одиночная клетка, осыпается вниз, как отдельный камешек.
+##   Очистка ряда и взрыв его не трогают: ряд очищается вокруг него.
+##   0.21: цель — довести его до норки в боковой стене: он сам шагает после каждой фигуры
+##   (правила — scripts/pet_walk.gd), игрок строит ему мост или лесенку.
 ## Янтарный тайник (CHEST, цель "goal": "chest" или бонус "chest": 1) — сундук 2×2 в камне.
 ##   Держится одной группой (у клеток общий номер CHEST_ID в ids, падает целиком, как фигура).
 ##   Открывается, когда исчезли все 4 его клетки (очищены оба его ряда или взрыв); внутри
@@ -52,9 +53,10 @@ static func seed_of(p: Dictionary) -> int:
 
 ## Расставить новинки по строке уровня p на уже готовой раскладке board (EMPTY = -1).
 ## Возвращает {"bombs": сколько поставлено, "pet": индекс клетки или -1, "chest": верхний левый индекс или -1,
-## "shards": осколков в тайнике}.
+## "shards": осколков в тайнике; 0.21: "side", "dir", "door" — норка и взгляд кротёнка, "perch" — новые
+## клетки камня его островка, "boost" — бустер бонусного тайника (номер в chest_boost.gd KINDS, -1 — нет)}.
 static func place(board: Array, p: Dictionary, cols: int, rows: int) -> Dictionary:
-	var res := {"bombs": 0, "pet": -1, "chest": -1, "shards": 0}
+	var res := {"bombs": 0, "pet": -1, "chest": -1, "shards": 0, "side": 0, "dir": 0, "door": -1, "boost": -1, "perch": []}
 	var goal := goal_of(p)
 	var nb: int = clampi(int(p.get("bomb", 0)), 0, 4)
 	var want_chest: bool = goal == GOAL_CHEST or int(p.get("chest", 0)) > 0
@@ -133,32 +135,51 @@ static func place(board: Array, p: Dictionary, cols: int, rows: int) -> Dictiona
 		for i in mini(nb, cand.size()):
 			board[cand[i]] = BOMB
 			res.bombs += 1
-	# Кротёнок — на верхнем ряду камня: пустая клетка, под ней камень (не дыра), сверху открыто.
-	# Из таких мест — где под ним в колонке меньше всего дыр: провалиться в дыру он не может,
-	# опускается только когда под ним очищаются ряды (иначе цель была бы легче обычной).
+	# 0.21: кротёнок идёт к норке (правила шага — scripts/pet_walk.gd). Он стоит у дальней от норки стены
+	# на островке из двух клеток камня (или на камне, если островок пришёлся на камень) на высоте 6–8 рядов
+	# и смотрит в сторону норки. Норка — в боковой стене side (-1 левая, 1 правая) на door-м ряду снизу
+	# (2–4). Поля строки уровня side, door, perch (высота кротёнка) задают их явно, иначе — случайно.
 	if goal == GOAL_PET:
-		var spots: Array = []
-		var best := 99
-		for y in range(y0 - 1, 0, -1):
-			for x in cols:
-				var i := y * cols + x
-				var below: int = board[(y + 1) * cols + x]
-				if board[i] != -1 or below == -1 or below == CHEST or (y > 0 and board[(y - 1) * cols + x] != -1):
+		var side := int(p.get("side", 0))
+		var rs := sr.randi_range(0, 1)
+		if side == 0:
+			side = -1 if rs == 0 else 1
+		var door_h := clampi(int(p.get("door", sr.randi_range(2, 4))), 2, 4)
+		var want := clampi(int(p.get("perch", sr.randi_range(6, 8))), 6, 8)
+		var far := cols - 1 if side < 0 else 0
+		var order: Array = [want]
+		for h in [7, 6, 8]:
+			if not order.has(h):
+				order.append(h)
+		for h in order:
+			var y: int = rows - h
+			for k in 3:
+				var x: int = far + side * k
+				var xn: int = x + side
+				if res.pet >= 0 or y < 1:
+					break
+				if board[y * cols + x] != -1 or board[(y - 1) * cols + x] != -1 or board[y * cols + xn] != -1:
 					continue
-				var holes := 0
-				for yy in range(y + 1, rows):
-					if board[yy * cols + x] == -1:
-						holes += 1
-				if holes < best:
-					best = holes
-					spots.clear()
-				if holes == best:
-					spots.append(i)
-			if not spots.is_empty():
-				break
-		if not spots.is_empty():
-			res.pet = spots[sr.randi_range(0, spots.size() - 1)]
-			board[res.pet] = PET
+				# новый камень островка — не ниже чем за ряд до верха камня (не закрывает дыры и колодцы)
+				var fits := true
+				for c in [x, xn]:
+					if board[(y + 1) * cols + c] == -1 and y + 1 > y0 - 2:
+						fits = false
+				if not fits:
+					continue
+				for c in [x, xn]:
+					if board[(y + 1) * cols + c] == -1:
+						board[(y + 1) * cols + c] = STONE
+						res.perch.append((y + 1) * cols + c)
+				res.pet = y * cols + x
+				board[res.pet] = PET
+		if res.pet >= 0:
+			res.side = side
+			res.dir = side
+			res.door = rows - door_h
+	# 0.21: бонусный тайник — бустер внутри (scripts/chest_boost.gd), выбирается после всей раскладки
+	if res.chest >= 0 and goal != GOAL_CHEST:
+		res.boost = sr.randi_range(0, 3)
 	return res
 
 
@@ -242,7 +263,8 @@ static func pet_row(board, cols: int) -> int:
 ## бомба, попавшая во взрыв, взрывается следом. Возвращает {"cells": индексы клеток ВНЕ
 ## очищаемых рядов, которые выбивает взрыв (кротёнок не выбивается), "bombs": центры
 ## взорвавшихся бомб (Vector2i) по порядку}.
-static func blast(board, rows_list: Array, cols: int, rows: int, empty := -1) -> Dictionary:
+## 0.21: centers — ещё центры взрыва (Vector2i) без очистки ряда (бустер «бомба в руку»).
+static func blast(board, rows_list: Array, cols: int, rows: int, empty := -1, centers: Array = []) -> Dictionary:
 	var in_rows := {}
 	for y in rows_list:
 		in_rows[y] = true
@@ -253,6 +275,10 @@ static func blast(board, rows_list: Array, cols: int, rows: int, empty := -1) ->
 			if board[y * cols + x] == BOMB:
 				queue.append(Vector2i(x, y))
 				done[y * cols + x] = true
+	for c in centers:
+		if not done.has(c.y * cols + c.x):
+			queue.append(c)
+			done[c.y * cols + c.x] = true
 	var cells := {}
 	var order: Array = []
 	var qi := 0

@@ -63,6 +63,11 @@ const StarGoal := preload("res://scripts/star_goal.gd")
 ## (правила — scripts/specials.gd, рисование — scripts/specials_draw.gd)
 const Specials := preload("res://scripts/specials.gd")
 const SpecialsDraw := preload("res://scripts/specials_draw.gd")
+## 0.21: кротёнок идёт к норке (scripts/pet_walk.gd), тайник с бустером под таймером (chest_boost.gd),
+## «Фонарь Уха» — серия побед с первой попытки (lantern.gd)
+const PetWalk := preload("res://scripts/pet_walk.gd")
+const ChestBoost := preload("res://scripts/chest_boost.gd")
+const Lantern := preload("res://scripts/lantern.gd")
 ## true — после очистки падают все группы поля (и камень уровня над дырами ниже линии);
 ## false — только то, что выше нижней очищенной линии (ниже неё поле не трогается).
 const FALL_ALL := false
@@ -166,6 +171,22 @@ var chest_open := false
 var chest_shards := 0           # осколков в тайнике (3–5), прибавляются к награде за победу
 var blast_cells: Array = []     # клетки вне очищаемых рядов, которые выбьет взрыв (на время CLEARING)
 var blast_bombs: Array = []     # центры взорвавшихся бомб (Vector2i)
+# 0.21: кротёнок идёт к норке (PetWalk), бустеры (ChestBoost), фонарь (Lantern) — простые значения для «Совиного времени»
+var pet_dir := 0                # куда смотрит кротёнок: -1 влево, 1 вправо
+var pet_side := 0               # стена с норкой: -1 левая, 1 правая (0 — нет норки)
+var pet_door := -1              # ряд норки (сверху)
+var pet_moved := false          # шаг после этой фигуры уже сделан
+var pet_home := false           # вошёл в норку
+var pet_moves := 0              # запас фигур на уровне с кротёнком
+var pet_perch: Array = []       # клетки камня, добавленные под кротёнка на старте (островок; для тестов раскладки)
+var chest_boost := -1           # бустер в бонусном тайнике (номер в ChestBoost.KINDS, -1 — нет)
+var chest_frozen := false       # бонусный тайник застыл (не открыли за ChestBoost.TIMER фигур)
+var boost_bomb := false         # «бомба в руку»: следующая фигура взорвётся
+var boost_sticks := 0           # «три палочки»: сколько ещё прямых фигур
+var boost_calm := 0.0           # «без разгона»: секунд осталось
+var boost_offer: Array = []     # тайник-цель открыт: два бустера на выбор (окно поверх победы)
+var lantern_lit := 0            # ступень «Фонаря Уха» на старте уровня
+var lantern = Lantern.new()     # анимация фонаря (объект — «Совиное время» его не трогает)
 
 ## 0.21: умение героя (scripts/hero_skill.gd) и экран «почти получилось» (scripts/near_miss.gd).
 ## Шкала и очередь фигур — простые переменные: «Совиное время» снимает и откатывает их вместе с полем.
@@ -374,10 +395,25 @@ func start_level(n: int) -> void:
 	chest_open = false
 	blast_cells = []
 	blast_bombs = []
+	pet_side = sp.side  # 0.21: норка и кротёнок
+	pet_dir = sp.dir
+	pet_door = sp.door
+	pet_perch = sp.perch
+	if goal == Specials.GOAL_PET and not p.has("door"):  # норка, до которой сам он не дойдёт
+		pet_door = PetWalk.pick_door(board, piece_ids, COLS, ROWS, EMPTY, pet_dir, pet_side, pet_door)
+	pet_moved = false
+	pet_home = false
+	chest_boost = sp.boost if not p.has("boost") or sp.boost < 0 else ChestBoost.KINDS.find(str(p.boost))
+	chest_frozen = false
+	boost_bomb = false
+	boost_sticks = 0
+	boost_calm = 0.0
+	boost_offer = []
 	# Камень и кристаллы — без номера фигуры: каждая клетка падает сама по себе.
 	next_piece_id = 0
 	crystals_left = crystals_total
 	par = p.par
+	pet_moves = int(p.get("moves", PetWalk.moves_for(par)))  # 0.21: запас фигур кротёнку
 	pieces_used = 0
 	score = 0
 	shown_score = 0.0
@@ -395,13 +431,16 @@ func start_level(n: int) -> void:
 	chest_left = Specials.count(board, CHEST)
 	chest_total = 4 if chest_left > 0 else 0
 	boom_fx.reset()
+	skill.reset(self)  # 0.21: шкала с нуля — до бонусов фонаря и бустера (они её заряжают)
+	lantern_lit = int(meta.lantern)  # 0.21: бонусы «Фонаря Уха» и бустер из тайника-цели прошлого уровня
+	Lantern.start_bonus(self, lantern_lit, int(p.seed), int(p.rows))
+	ChestBoost.on_level_start(self)
 	if goal != Specials.GOAL_CRYSTALS:
 		_popup(I18n.t("goal_" + goal + "_start"), board_pos + Vector2(COLS * CELL / 2.0, 5 * CELL), ACCENT, 38)
 	play_hero.reset()
 	juice.reset()
 	say.reset()
 	owl.reset()
-	skill.reset(self)  # 0.21
 	near.start(self)
 	_snapped = false
 	paused_from = State.PLAYING
@@ -418,6 +457,10 @@ func start_level(n: int) -> void:
 func _apply_assist(n: int, chest_x := -1) -> void:
 	var rows: int = assist.on_start(n)
 	if rows <= 0:
+		return
+	if goal == Specials.GOAL_PET:  # 0.21: кротёнку помощь — запас фигур (норка в стене не сдвигается)
+		pet_moves += 4 * rows
+		_popup(I18n.t("boost_pet_popup") % (4 * rows), board_pos + Vector2(COLS * CELL / 2.0, (ROWS - 4) * CELL), CRYSTAL_COL, 34)
 		return
 	var keep := 2 if goal == Specials.GOAL_CHEST else 1
 	var res: Dictionary = Assist.apply_boost(board, COLS, ROWS, EMPTY, CRYSTAL, rows, crystals_total, keep, STONE)
@@ -458,6 +501,9 @@ func _pick_type(avoid: int) -> int:
 ## 0.18: разгон внутри уровня. Время идёт только в состоянии PLAYING (пауза, каскад
 ## и шаги обучения не считаются); каждые speed_ramp секунд — ступень быстрее, до Levels.SPEED_CAP.
 func _tick_speed(delta: float) -> void:
+	if boost_calm > 0.0:  # 0.21: бустер «20 секунд без разгона»
+		boost_calm = maxf(0.0, boost_calm - delta)
+		return
 	level_time += delta
 	var s: int = Levels.speed_at(speed_base, speed_ramp, level_time)
 	if s > speed_step:
@@ -529,7 +575,12 @@ func _recover_flow() -> void:
 
 func _spawn() -> void:
 	piece_type = next_type
-	next_type = skill_queue.pop_front() if not skill_queue.is_empty() else _pick_type(piece_type)  # 0.21: очередь «Ночного зрения»
+	var from_queue := not skill_queue.is_empty()  # 0.21: очередь «Ночного зрения»
+	next_type = skill_queue.pop_front() if from_queue else _pick_type(piece_type)
+	var queued := next_type
+	ChestBoost.on_spawn(self)  # 0.21: «три палочки»
+	if from_queue and next_type != queued:
+		skill_queue.push_front(queued)  # палочка встала раньше — фигура из очереди «Ночного зрения» не теряется
 	piece_cells = SHAPES[piece_type].cells.duplicate()
 	var w := 0
 	for c in piece_cells:
@@ -668,6 +719,8 @@ func _lock(silent := false) -> void:
 	has_piece = false
 	pieces_used += 1
 	next_piece_id += 1
+	pet_moved = false  # 0.21: после этой фигуры кротёнок сделает шаг
+	var landed: Array = []
 	for c in piece_cells:
 		var x: int = c.x + piece_pos.x
 		var y: int = c.y + piece_pos.y
@@ -676,10 +729,13 @@ func _lock(silent := false) -> void:
 			return
 		board[y * COLS + x] = piece_type
 		piece_ids[y * COLS + x] = next_piece_id
+		landed.append(Vector2i(x, y))
 	if not silent:
 		play("land")
 	chain = 0
 	tut.on_action(self, "lock")
+	if boost_bomb and ChestBoost.hand_blast(self, landed):
+		return  # 0.21: «бомба в руку» — взрыв 3×3, дальше осыпание и линии
 	if not _check_lines():
 		_after_chain()
 
@@ -743,7 +799,7 @@ func _check_lines() -> bool:
 		gained += 100 * blast_bombs.size()
 	if chest_gone > 0 and chest_total > 0 and not chest_open:
 		chest_left -= chest_gone
-		if chest_left <= 0:
+		if chest_left <= 0 and not chest_frozen:  # 0.21: застывший тайник не открывается
 			_on_chest_open()
 	score += gained
 	score_bump = 1.0
@@ -819,14 +875,18 @@ func _on_chest_open() -> void:
 	_burst(at, SpecialsDraw.AMBER, 24, 480.0)
 	play("levelup", 1.3, -4.0)
 	_popup(I18n.t("chest_open") % chest_shards, at + Vector2(0, -40), SpecialsDraw.AMBER, 40)
+	if chest_boost >= 0:  # 0.21: бустер из бонусного тайника — сразу
+		ChestBoost.apply(self, ChestBoost.kind_of(chest_boost), at)
+	elif goal == Specials.GOAL_CHEST:  # тайник-цель: выбор бустера на следующий уровень (окно победы)
+		boost_offer = ChestBoost.offer(level)
 
 
-## 0.18: цель уровня выполнена? Кристаллы — все освобождены; кротёнок — в самом нижнем ряду;
+## 0.18: цель уровня выполнена? Кристаллы — все освобождены; кротёнок — 0.21: вошёл в норку;
 ## тайник — открыт.
 func goal_done() -> bool:
 	match goal:
 		Specials.GOAL_PET:
-			return Specials.pet_row(board, COLS) == ROWS - 1
+			return pet_home
 		Specials.GOAL_CHEST:
 			return chest_open
 	return crystals_left <= 0
@@ -842,7 +902,7 @@ func pet_depth() -> int:
 func goal_status() -> String:
 	match goal:
 		Specials.GOAL_PET:
-			return I18n.t("lose_pet") % pet_depth()
+			return I18n.t("lose_pet")
 		Specials.GOAL_CHEST:
 			return I18n.t("lose_chest") % [chest_total - chest_left, chest_total]
 	return I18n.t("lose_crystals") % [crystals_total - crystals_left, crystals_total]
@@ -851,11 +911,27 @@ func goal_status() -> String:
 func _after_chain() -> void:
 	if goal_done():
 		_win()
-	elif has_piece:
-		skill.resume_piece(self)  # 0.21: очистка от приёма героя — фигура уже на поле
-	else:
-		_set_state(State.PLAYING)
-		_spawn()
+		return
+	if has_piece:
+		# 0.21: очистка/осыпание от приёма героя — фигура ещё на поле. Приём — не фигура:
+		# кротёнок не шагает, таймер тайника и запас фигур не тратятся.
+		skill.resume_piece(self)
+		return
+	if goal == Specials.GOAL_PET and not pet_moved and PetWalk.game_step(self):
+		return  # 0.21: кротёнок шагнул — осыпание/каскад после шага или победа
+	ChestBoost.after_piece(self)  # 0.21: таймер бонусного тайника
+	if goal == Specials.GOAL_PET and pieces_used >= pet_moves:
+		_lose()  # 0.21: запас фигур кончился, кротёнок не дома
+		return
+	_set_state(State.PLAYING)
+	_spawn()
+
+
+## 0.21: прибавить к шкале умения героя долю k (0..1) — бустер тайника «+50% умения» (ChestBoost)
+## и «Фонарь Уха» ступени 1+ (Lantern.start_bonus, 25% на старте). Шкала — scripts/hero_skill.gd
+## (add_charge: доля шкалы, округлённая вверх до деления). Возвращает, сколько делений прибавлено.
+func add_skill_charge(k: float) -> int:
+	return skill.add_charge(self, k)
 
 
 func _win() -> void:
@@ -870,6 +946,12 @@ func _win() -> void:
 	if chest_open and chest_shards > 0:
 		last_reward.chest = chest_shards  # 0.18: осколки из янтарного тайника
 		last_reward.total += chest_shards
+	var lsh := Lantern.win_shards(lantern_lit)  # 0.21: «Фонарь Уха» на 3-й ступени — осколки сверху
+	if lsh > 0:
+		last_reward.lantern = lsh
+		last_reward.total += lsh
+	if Lantern.on_win(meta, level) > 0:
+		lantern.on_up()
 	assist.on_win(level, pieces_used, access.slow)  # 0.17: победа с медленным падением отмечается в статистике
 	meta.shards += last_reward.total
 	stars[level] = maxi(stars.get(level, 0), last_stars)
@@ -895,6 +977,9 @@ func _win() -> void:
 func _lose() -> void:
 	has_piece = false
 	assist.on_lose(level)
+	var was: int = meta.lantern
+	if Lantern.on_lose(meta, level):  # 0.21: поражение гасит «Фонарь Уха»
+		lantern.on_out(was)
 	if assist.track:
 		_save()
 	_set_state(State.LOSE)
@@ -1082,6 +1167,7 @@ func _process(delta: float) -> void:
 	owl.update(self, delta)
 	skill.update(self, delta)
 	boom_fx.update(delta)
+	lantern.update(delta)  # 0.21
 	var k: float = juice.time_k() if state in [State.PLAYING, State.CLEARING, State.SETTLE] else 1.0
 	step(delta * k)  # 0.18: на ×3+ — короткое замедление
 	_update_effects(delta * k)
@@ -1230,6 +1316,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 			if state_time < 0.0:
 				state_time = 0.0  # 0.17: касание пропускает паузу с реакцией героя
 				return
+			if state == State.WIN and ChestBoost.tap_pick(self, pos):
+				return  # 0.21: окно выбора бустера забирает касания
 			if state == State.LOSE and assist_ui.tap_lose(pos):
 				return
 			if state == State.WIN and trophy_ui and trophy_ui.tap_win(pos):
@@ -1398,6 +1486,7 @@ func _draw() -> void:
 			assist_ui.draw_home_goal()
 			if trophy_ui:
 				trophy_ui.draw_home()
+			lantern.draw_home(self)  # 0.21: «Фонарь Уха»
 			tour.draw(self)  # 0.17: экскурсия по главному экрану — поверх всего
 			if home3d and home3d.load_fade > 0.0:
 				LoadingUI.draw(self, Rect2(0, 0, W, H), home3d.load_fade, 1.0)  # фон загрузки гаснет
@@ -1531,8 +1620,16 @@ func _draw_board() -> void:
 					x > 0 and board[i - 1] == CHEST, x < COLS - 1 and board[i + 1] == CHEST,
 					y > 0 and board[i - COLS] == CHEST, y < ROWS - 1 and board[i + COLS] == CHEST)
 				continue
-			_draw_block(board_pos + Vector2(x, y - dy) * CELL, CELL, v)
+			var bp := board_pos + Vector2(x, y - dy) * CELL
+			if v == PET and boom_fx.pet_t < 1.0 and boom_fx.pet_from.x >= 0.0:  # 0.21: плавный шаг кротёнка
+				bp = (board_pos + boom_fx.pet_from * CELL).lerp(bp, boom_fx.pet_t)
+			_draw_block(bp, CELL, v)
 	_draw_chest_lock(settle_k)
+	if goal == Specials.GOAL_PET and not pet_home:  # 0.21: норка и подсветка следующего шага
+		SpecialsDraw.draw_door(self, pet_side, pet_door)
+		if state == State.PLAYING:
+			var pi := PetWalk.find(board)
+			SpecialsDraw.draw_step_hint(self, PetWalk.target(board, COLS, ROWS, EMPTY, pi, pet_dir, pet_side, pet_door), pi, pet_dir)
 
 	if state == State.CLEARING:
 		var k := clampf(clear_timer / CLEAR_TIME, 0.0, 1.0)
@@ -1566,6 +1663,8 @@ func _draw_chest_lock(settle_k: float) -> void:
 			n += 1
 	if n > 0:
 		SpecialsDraw.draw_lock(self, board_pos + sum / n * CELL, CELL * 1.5)
+		if chest_boost >= 0 and not chest_open:  # 0.21: таймер и значок бустера бонусного тайника
+			SpecialsDraw.draw_chest_timer(self, board_pos + sum / n * CELL, CELL, ChestBoost.left(self), ChestBoost.TIMER, ChestBoost.kind_of(chest_boost), chest_frozen)
 
 
 func _draw_block(p: Vector2, s: float, v: int, glow := false) -> void:
@@ -1680,12 +1779,14 @@ func _draw_goal_panel(y: float, pw: float, lab: int) -> void:
 	if goal == Specials.GOAL_PET:
 		draw_string(font, Vector2(panel_x, y), I18n.t("panel_pet"), HORIZONTAL_ALIGNMENT_LEFT, pw, lab, DIM)
 		SpecialsDraw.draw_pet(self, Vector2(panel_x - 6, y + 8), 60)
-		var d := maxi(pet_depth(), 0)
-		var ax := panel_x + 70.0
-		var bob := 4.0 * sin(t_total * 4.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(ax, y + 30 + bob), Vector2(ax + 20, y + 30 + bob), Vector2(ax + 10, y + 50 + bob)]), ACCENT)
-		draw_rect(Rect2(ax + 6, y + 14 + bob, 8, 18), ACCENT)
-		draw_string(font, Vector2(ax + 26, y + 52), str(d), HORIZONTAL_ALIGNMENT_LEFT, pw - 96, big, ACCENT if d <= 1 else TEXT)
+		# 0.21: стрелка — куда смотрит кротёнок, число — сколько фигур осталось
+		var left := maxi(0, pet_moves - pieces_used)
+		var ax := panel_x + 80.0
+		var bob := 3.0 * sin(t_total * 4.0) * pet_dir
+		var ac := Vector2(ax + bob, y + 38)
+		draw_colored_polygon(PackedVector2Array([ac + Vector2(pet_dir * 14, 0), ac + Vector2(-pet_dir * 6, -12), ac + Vector2(-pet_dir * 6, 12)]), ACCENT)
+		draw_string(font, Vector2(ax + 22, y + 52), str(left), HORIZONTAL_ALIGNMENT_LEFT, pw - 102, big, Color("#FF4D6D") if left <= 3 else TEXT)
+		draw_string(font, Vector2(ax + 22, y + 74), I18n.t("panel_pet_left"), HORIZONTAL_ALIGNMENT_LEFT, pw - 102, access.fs(18), DIM)
 	else:
 		draw_string(font, Vector2(panel_x, y), I18n.t("panel_chest"), HORIZONTAL_ALIGNMENT_LEFT, pw, lab, DIM)
 		SpecialsDraw.chest_icon(self, Vector2(panel_x + 22, y + 38), 50, chest_open)
@@ -1801,11 +1902,14 @@ func _draw_overlay() -> void:
 			screens.draw_win()
 			if trophy_ui:
 				trophy_ui.draw_win()
+			lantern.draw_win(self)  # 0.21: фонарь у героя; выбор бустера из тайника-цели — поверх
+			ChestBoost.draw_pick(self)
 		State.LOSE:
 			if assist_ui.offers(level):
 				assist_ui.draw_lose()
 			else:
 				screens.draw_lose()
+			lantern.draw_out(self)  # 0.21: «Фонарь Уха погас» — мягко, вверху
 
 
 ## Подписи пунктов паузы (0.17: «Удобство»).

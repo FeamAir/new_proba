@@ -12,16 +12,41 @@ const PET_NOSE := Color("#FF8FB1")
 const HELMET := Color("#FFC93C")
 const AMBER := Color("#E39B2D")
 const AMBER_DARK := Color("#9A5A16")
+const BOOST_COLORS := {"bomb": Color("#FF7A2F"), "sticks": Color("#3FD0FF"), "skill": Color("#B46CFF"), "calm": Color("#3DDC97")}
+const DOOR_GLOW := Color("#FFD36B")
 const BOOM_TIME := 0.55
 const OPEN_TIME := 1.2
 
 var booms: Array = []   # {"c": центр клетки на экране, "t": секунд}
 var opens: Array = []   # {"c": центр тайника, "t", "n": осколков}
+var boosts: Array = []  # 0.21: {"c": где, "t", "k": бустер} — яркая вспышка применения бустера
+var pet_from := Vector2(-1, -1)  # 0.21: откуда шагнул кротёнок (клетка поля) — плавный шаг
+var pet_t := 1.0                 # 0..1: доля шага
+var pet_turn := 9.0              # секунд с разворота (кротёнок «оглядывается»)
+const BOOST_TIME := 1.4
+const PET_STEP_TIME := 0.25
 
 
 func reset() -> void:
 	booms.clear()
 	opens.clear()
+	boosts.clear()
+	pet_from = Vector2(-1, -1)
+	pet_t = 1.0
+	pet_turn = 9.0
+
+
+func boost(at: Vector2, k: String) -> void:
+	boosts.append({"c": at, "t": 0.0, "k": k})
+
+
+## 0.21: кротёнок шагнул с клетки from (x, y) — рисуется плавно; turned — развернулся.
+func pet_step(from: Vector2, turned: bool) -> void:
+	if turned:
+		pet_turn = 0.0
+	else:
+		pet_from = from
+		pet_t = 0.0
 
 
 func boom(at: Vector2) -> void:
@@ -39,6 +64,11 @@ func update(delta: float) -> void:
 		o.t += delta
 	booms = booms.filter(func(b): return b.t < BOOM_TIME)
 	opens = opens.filter(func(o): return o.t < OPEN_TIME)
+	for b in boosts:
+		b.t += delta
+	boosts = boosts.filter(func(b): return b.t < BOOST_TIME)
+	pet_t = minf(1.0, pet_t + delta / PET_STEP_TIME)
+	pet_turn += delta
 
 
 ## Вспышки взрывов (квадрат 3×3 и расходящееся кольцо) и открытие тайника — поверх поля.
@@ -64,6 +94,18 @@ func draw(g) -> void:
 			var ang: float = i * TAU / 10.0 + o.t * 2.0
 			var p: Vector2 = o.c + Vector2(cos(ang), sin(ang)) * cs * (0.4 + 1.6 * k) + Vector2(0, -cs * k)
 			g.draw_circle(p, 5.0, Color("#9FF6FF", a), true, -1.0, true)
+	for b in boosts:  # 0.21: бустер применён — лучи, кольцо и большой значок
+		var k: float = b.t / BOOST_TIME
+		var a := clampf((1.0 - k) / 0.35, 0.0, 1.0)
+		var col: Color = BOOST_COLORS.get(b.k, AMBER)
+		g.draw_circle(b.c, cs * (1.0 + 3.0 * k), Color(col, 0.22 * a), true, -1.0, true)
+		g.draw_arc(b.c, cs * (0.8 + 3.4 * k), 0, TAU, 48, Color(1, 1, 1, 0.8 * a), 6.0 * a + 1.0, true)
+		for i in 12:
+			var ang: float = i * TAU / 12.0 + b.t * 1.5
+			var r0 := cs * (0.9 + 1.2 * k)
+			g.draw_line(b.c + Vector2(cos(ang), sin(ang)) * r0, b.c + Vector2(cos(ang), sin(ang)) * (r0 + cs * 0.9 * a), Color(col.lightened(0.4), a), 5.0, true)
+		var sc := 0.6 + minf(b.t / 0.2, 1.0) * 0.6
+		boost_icon(g, b.c, cs * 1.6 * sc, b.k, a)
 
 
 # ---------- Клетки поля ----------
@@ -238,3 +280,136 @@ static func map_badge(g, c: Vector2, p: Dictionary) -> void:
 		draw_pet(g, at - Vector2(21, 23), 42, false)
 	else:
 		chest_icon(g, at, 30)
+
+
+# ---------- 0.21: норка, шаг кротёнка, тайник с таймером, значки бустеров ----------
+
+## Норка в боковой стене (side: -1 левая, 1 правая) в ряду door: тёмный лаз с тёплым светом изнутри,
+## земляной край, травинки, снаружи — стрелочка «сюда»; на поле — мягкая подсветка клетки у входа.
+static func draw_door(g, side: int, door: int) -> void:
+	if door < 0 or side == 0:
+		return
+	var cs: float = g.CELL
+	var y: float = g.board_pos.y + door * cs
+	var ex: float = g.board_pos.x + (0.0 if side < 0 else g.COLS * cs)
+	var pulse := 0.5 + 0.5 * sin(g.t_total * 3.0)
+	var cell_x: float = g.board_pos.x + (0 if side < 0 else g.COLS - 1) * cs
+	g._rbox(Rect2(cell_x + 3, y + 3, cs - 6, cs - 6), Color(DOOR_GLOW, 0.07 + 0.06 * pulse), 10)
+	var c := Vector2(ex, y + cs * 0.55)
+	g.draw_circle(c, cs * (0.62 + 0.08 * pulse), Color(DOOR_GLOW, 0.16 + 0.1 * pulse), true, -1.0, true)
+	# поле рисуется под своим сдвигом/масштабом (тряска, приближение) — овалы многоугольником, без draw_set_transform
+	g.draw_colored_polygon(_oval(c, cs * 0.31, cs * 0.5), Color("#6B4A2E"))
+	g.draw_colored_polygon(_oval(c, cs * 0.25, cs * 0.4), Color("#2A1708"))
+	g.draw_colored_polygon(_oval(c + Vector2(0, cs * 0.06), cs * 0.17, cs * 0.27), Color(DOOR_GLOW, 0.45 + 0.25 * pulse))
+	for i in 3:
+		var gx: float = c.x + (i - 1) * 7.0
+		g.draw_line(Vector2(gx, c.y - cs * 0.48), Vector2(gx + (i - 1) * 3.0, c.y - cs * 0.68), Color("#3DDC97"), 2.5, true)
+	var bob := 3.0 * sin(g.t_total * 5.0)
+	var tip := Vector2(ex + side * (6.0 + bob), c.y + cs * 0.75)
+	g.draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -10), tip + Vector2(-7, 2), tip + Vector2(7, 2)]), Color(DOOR_GLOW, 0.9))
+
+
+## Подсветка следующего шага кротёнка: t — PetWalk.target (kind, to, land); pet — клетка кротёнка.
+## Шаг и ступенька — рамка на клетке, куда он встанет (и пунктир, если упадёт с уступа); разворот —
+## дуга над ним; норка — свет у норки. И стрелка направления у самого кротёнка.
+static func draw_step_hint(g, t: Dictionary, pet: int, dir: int) -> void:
+	if pet < 0 or t.is_empty():
+		return
+	var cs: float = g.CELL
+	var cols: int = g.COLS
+	var pulse := 0.5 + 0.5 * sin(g.t_total * 5.0)
+	var pc: Vector2 = g.board_pos + Vector2(pet % cols + 0.5, pet / cols + 0.5) * cs
+	var col := Color(DOOR_GLOW, 0.55 + 0.35 * pulse)
+	match String(t.kind):
+		"walk", "climb":
+			var to: int = t.to
+			var land: int = t.land
+			var r := Rect2(g.board_pos + Vector2(to % cols, to / cols) * cs, Vector2(cs, cs)).grow(-3)
+			g._rbox(r, Color(DOOR_GLOW, 0.12 + 0.08 * pulse), 10)
+			_frame(g, r, col, 3.0)
+			if to != land:
+				var x: float = g.board_pos.x + (land % cols + 0.5) * cs
+				for yy in range(land / cols, to / cols):
+					var y0: float = g.board_pos.y + (yy + 0.3) * cs
+					g.draw_line(Vector2(x, y0), Vector2(x, y0 + cs * 0.4), Color(DOOR_GLOW, 0.6), 3.0, true)
+		"turn":
+			var ac := pc + Vector2(0, -cs * 0.8)
+			g.draw_arc(ac, cs * 0.26, PI * 0.15, PI * 1.85, 16, col, 4.0, true)
+			var e := ac + Vector2(cos(PI * 0.15), sin(PI * 0.15)) * cs * 0.26
+			g.draw_colored_polygon(PackedVector2Array([e + Vector2(-7, -2), e + Vector2(7, -2), e + Vector2(0, 8)]), col)
+		"home":
+			var ex: float = g.board_pos.x + (0.0 if dir < 0 else g.COLS * cs)
+			g.draw_circle(Vector2(ex, pc.y), cs * (0.7 + 0.15 * pulse), Color(DOOR_GLOW, 0.3), true, -1.0, true)
+	var ap := pc + Vector2(dir * cs * 0.44, -cs * 0.40)
+	g.draw_colored_polygon(PackedVector2Array([ap + Vector2(dir * 11, 0), ap + Vector2(-dir * 5, -9), ap + Vector2(-dir * 5, 9)]), Color(1, 1, 1, 0.95))
+
+
+static func _frame(g, r: Rect2, col: Color, w: float) -> void:
+	g.draw_polyline(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]), col, w, true)
+
+
+## Бонусный тайник с таймером поверх сундука (c — центр сундука, s — сторона клетки): янтарь мутнеет
+## (осталось left из total фигур), счётчик в кружке, над сундуком — значок бустера; застывший — иней.
+static func draw_chest_timer(g, c: Vector2, s: float, left: int, total: int, kind: String, frozen: bool) -> void:
+	var r := Rect2(c - Vector2(s, s), Vector2(s, s) * 2.0)
+	if frozen:
+		g._rbox(r.grow(-2), Color(0.75, 0.85, 1.0, 0.45), 8)
+		for i in 3:
+			var p := r.position + Vector2(s * (0.45 + 0.55 * i), s * (0.5 + 0.45 * (i % 2)))
+			for k in 3:
+				var ang := k * PI / 3.0
+				g.draw_line(p - Vector2(cos(ang), sin(ang)) * 7.0, p + Vector2(cos(ang), sin(ang)) * 7.0, Color(1, 1, 1, 0.85), 2.0, true)
+		return
+	var dim := 1.0 - float(left) / maxf(1.0, float(total))
+	if dim > 0.0:
+		g._rbox(r.grow(-2), Color(0.18, 0.14, 0.2, 0.55 * dim), 8)
+	var ic := c + Vector2(0, -s * 1.55 - 4.0 * sin(g.t_total * 3.0))
+	g.draw_circle(ic, s * 0.5, Color(0.06, 0.035, 0.13, 0.92), true, -1.0, true)
+	g.draw_arc(ic, s * 0.5, 0, TAU, 32, Color(BOOST_COLORS.get(kind, AMBER), 0.95), 3.0, true)
+	boost_icon(g, ic, s * 0.78, kind, 1.0)
+	var bc := c + Vector2(s * 0.72, s * 0.62)
+	var warn := left <= 3
+	var pulse := 0.5 + 0.5 * sin(g.t_total * (8.0 if warn else 3.0))
+	g.draw_circle(bc, s * 0.36 + (2.0 * pulse if warn else 0.0), Color("#FF4D6D") if warn else Color("#2A1A4F"), true, -1.0, true)
+	g.draw_arc(bc, s * 0.36, 0, TAU, 24, Color(1, 1, 1, 0.8), 2.0, true)
+	g.draw_string(g.font, Vector2(bc.x - s * 0.36, bc.y + s * 0.15), str(left), HORIZONTAL_ALIGNMENT_CENTER, s * 0.72, int(s * 0.42), Color.WHITE)
+
+
+## Значок бустера: c — центр, s — размер, a — прозрачность.
+static func boost_icon(g, c: Vector2, s: float, kind: String, a := 1.0) -> void:
+	var k := s / 60.0
+	var col: Color = BOOST_COLORS.get(kind, AMBER)
+	match kind:
+		"bomb":  # круглая бомба с горящим фитилём
+			g.draw_circle(c + Vector2(0, 4) * k, 17 * k, Color("#2B2148", a), true, -1.0, true)
+			g.draw_circle(c + Vector2(0, 4) * k, 14 * k, Color(col.darkened(0.2), a), true, -1.0, true)
+			g.draw_circle(c + Vector2(-5, -1) * k, 4 * k, Color(1, 1, 1, 0.5 * a), true, -1.0, true)
+			g.draw_line(c + Vector2(6, -10) * k, c + Vector2(13, -19) * k, Color("#C98A4B", a), 3.0 * k, true)
+			var fl := 0.6 + 0.4 * sin(g.t_total * 12.0)
+			g.draw_circle(c + Vector2(14, -21) * k, 5.0 * k * fl, Color(BOMB_CORE, a), true, -1.0, true)
+		"sticks":  # три палочки
+			for i in 3:
+				var x: float = (i - 1) * 13.0
+				g._rbox(Rect2(c + Vector2(x - 5, -20) * k, Vector2(10, 40) * k), Color(col.darkened(0.3), a), 4 * k)
+				g._rbox(Rect2(c + Vector2(x - 5, -20) * k, Vector2(10, 36) * k), Color(col, a), 4 * k)
+		"skill":  # звезда умения и «+50%»
+			var pts := PackedVector2Array()
+			for i in 10:
+				var ang := -PI / 2.0 + i * PI / 5.0
+				pts.append(c + Vector2(cos(ang), sin(ang)) * (22.0 if i % 2 == 0 else 9.0) * k + Vector2(0, -6) * k)
+			g.draw_colored_polygon(pts, Color(col.lightened(0.25), a))
+			g.draw_string(g.font, c + Vector2(-30, 26) * k, "+50%", HORIZONTAL_ALIGNMENT_CENTER, 60 * k, int(maxf(8.0, 15 * k)), Color(1, 1, 1, a))
+		"calm":  # часики «20»
+			g.draw_circle(c + Vector2(0, -4) * k, 19 * k, Color(col.darkened(0.3), a), true, -1.0, true)
+			g.draw_circle(c + Vector2(0, -4) * k, 15 * k, Color(0.91, 1.0, 0.96, a), true, -1.0, true)
+			g.draw_line(c + Vector2(0, -4) * k, c + Vector2(0, -15) * k, Color(0.12, 0.07, 0.22, a), 3.0 * k, true)
+			g.draw_line(c + Vector2(0, -4) * k, c + Vector2(8, -1) * k, Color(0.12, 0.07, 0.22, a), 3.0 * k, true)
+			g.draw_string(g.font, c + Vector2(-30, 28) * k, "20", HORIZONTAL_ALIGNMENT_CENTER, 60 * k, int(maxf(8.0, 15 * k)), Color(1, 1, 1, a))
+
+
+static func _oval(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 20:
+		var a := i * TAU / 20.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	return pts

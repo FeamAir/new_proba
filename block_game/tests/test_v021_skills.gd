@@ -8,7 +8,10 @@ extends SceneTree
 ##   «Искра» (камень -> кристалл-бомба); приём, закончивший цель, — победа;
 ##   «Совиное время»: шкала и очередь — в снимке, отмена откатывает и поле, и приём;
 ##   подсказка обучения — один раз, держит фигуру, запоминается в сохранении;
-##   тексты en/ru, рисование прицела всех 4 приёмов.
+##   тексты en/ru, рисование прицела всех 4 приёмов;
+##   связка с частью B 0.21: бонус к шкале (add_charge — бустер тайника и «Фонарь Уха»), «Подкоп» не трогает
+##   кротёнка, порог норки и тайник, «Волна» не заливает клетку шага кротёнка, приём — не фигура (кротёнок
+##   не шагает, таймер тайника и запас фигур не тратятся), «Совиное время» откатывает приём, шаг и таймер.
 ## Запуск: godot --headless --path block_game -s tests/test_v021_skills.gd
 
 var failed := 0
@@ -22,6 +25,8 @@ const Access := preload("res://scripts/access.gd")
 const HeroSkill := preload("res://scripts/hero_skill.gd")
 const HeroSay := preload("res://scripts/hero_say.gd")
 const Tutorial := preload("res://scripts/tutorial.gd")
+const Specials := preload("res://scripts/specials.gd")
+const ChestBoost := preload("res://scripts/chest_boost.gd")
 const SAVE := "user://save.cfg"
 
 
@@ -77,6 +82,11 @@ func _run() -> void:
 	_test_win_by_skill()
 	_test_owl_time()
 	_test_hint()
+	_test_add_charge()
+	_test_dig_goals()
+	_test_wave_pet()
+	_test_skill_not_piece()
+	_test_owl_pet_chest()
 	await _test_drawing()
 	_finish()
 
@@ -175,6 +185,8 @@ func _test_gain() -> void:
 	check(HeroSkill.gain(1, 0) == t.line and HeroSkill.gain(2, 0) == t.x2 and HeroSkill.gain(3, 0) == t.x3 and HeroSkill.gain(5, 0) == t.x3, "очистка, звено ×2, ×3 и выше")
 	check(HeroSkill.gain(2, 1) == t.x2 + t.bomb and HeroSkill.gain(3, 2) == t.x3 + 2 * t.bomb, "каждый взрыв бомбы — свои деления")
 	check(t.x2 > 0 and t.x3 > t.x2 and t.bomb > 0, "каскад ×3+ ценнее ×2, бомба заряжает")
+	check(t == {"line": 2, "x2": 2, "x3": 4, "bomb": 3}, "таблица делений: очистка 2 / ×2 — 2 / ×3+ — 4 / бомба — 3")
+	check(t.x2 >= t.line and t.x3 > t.line, "звено каскада стоит не меньше очистки, ×3+ — больше")
 	check(HeroSkill.gain(2, 0, {"line": 0, "x2": 1, "x3": 3, "bomb": 2}) == 1 and HeroSkill.gain(3, 1, {"line": 0, "x2": 1, "x3": 3, "bomb": 2}) == 5, "таблица делений подменяется (робот --skill)")
 	_fresh()
 	check(g.skill_charge == 0 and g.skill_earned == 0 and g.skill_queue.is_empty(), "в начале попытки шкала пуста")
@@ -551,3 +563,140 @@ func _test_drawing() -> void:
 	check(true, "приёмы с анимацией нарисованы без ошибок")
 	g.go_home()
 	await process_frame
+
+
+# ---------- Связка с кротёнком, тайником и фонарём (часть B 0.21) ----------
+
+func _test_add_charge() -> void:
+	print("— бонус к шкале (бустер тайника, «Фонарь Уха»)")
+	_fresh()
+	check(g.add_skill_charge(0.5) == 5 and g.skill_charge == 5, "+50% — 5 делений из 10")
+	check(g.add_skill_charge(0.25) == 3 and g.skill_charge == 8, "+25% — 3 деления (округление вверх)")
+	check(g.add_skill_charge(0.5) == 2 and g.skill_charge == HeroSkill.MAX and g.skill.full(g) and g.skill.full_t < 0.1, "шкала полна, не больше MAX, герой загорается")
+	check(g.add_skill_charge(0.5) == 0, "полная шкала больше не растёт")
+	g.skill_charge = HeroSkill.MAX
+	check(g.skill.start(g), "после бонуса приём можно включить")
+	g.skill.cancel(g)
+
+
+## Уровень с кротёнком: камень внизу, тайник 2×2 в колонках 5–6, кротёнок на (1, 12) смотрит вправо,
+## дыра в нижнем ряду (4, 13), норка в правой стене в ряду 11 — её порог (7, 12) — камень. Фигура-«двойка» сверху.
+func _pet_board(hero: String) -> void:
+	_fresh(hero)
+	_empty_board()
+	g.goal = "pet"
+	_row(13, [4], g.STONE)  # дыра в (4, 13): нижний ряд не полон
+	for d in [Vector2i(5, 12), Vector2i(6, 12), Vector2i(5, 13), Vector2i(6, 13)]:
+		_put(d.x, d.y, g.CHEST)
+	Specials.tag_chest(g.board, g.piece_ids)
+	_put(7, 12, g.STONE)
+	_put(1, 12, g.PET)
+	g.pet_side = 1
+	g.pet_dir = 1
+	g.pet_door = 11
+	g.pet_moved = false
+	g.pet_home = false
+	g.pet_moves = 20
+	g.chest_total = 4
+	g.chest_left = 4
+	g.chest_open = false
+	g.chest_frozen = false
+	g.chest_boost = ChestBoost.KINDS.find("calm")
+	g.pieces_used = 0
+	g.owl.reset()
+	g.piece_pos = Vector2i(3, 0)
+
+
+func _test_dig_goals() -> void:
+	print("— «Подкоп» не трогает кротёнка, порог норки и тайник")
+	_pet_board("puppy")
+	_put(7, 11, 7)  # блок у входа в норку — его копать можно
+	_put(5, 11, 7)  # блок на тайнике
+	_put(1, 11, 7)  # блок на кротёнке
+	check(HeroSkill.keep_cells(g) == [12 * 8 + 7], "порог норки — клетка под входом (7, 12)")
+	check(g.skill.dig_for(g, 7) == [11 * 8 + 7], "у норки: блок у входа убирается, порог — нет")
+	check(g.skill.dig_for(g, 5) == [11 * 8 + 5], "над тайником: блок убирается, тайник — нет")
+	check(g.skill.dig_for(g, 1) == [11 * 8 + 1], "над кротёнком: блок убирается, кротёнок — нет")
+	_put(7, 11, g.EMPTY)
+	check(g.skill.dig_for(g, 7).is_empty() and g.skill.dig_for(g, 6).is_empty(), "порог норки и тайник сами по себе — не цели")
+	_fill()
+	check(g.skill.start(g) and not g.skill.targets.has(7) and not g.skill.targets.has(6), "в прицеле нет колонки норки и колонки тайника")
+	g.skill.select(g, 1)
+	g.skill.confirm(g)
+	_settle()
+	check(_at(1, 12) == g.PET and _at(7, 12) == g.STONE and Specials.count(g.board, g.CHEST) == 4, "после подкопа кротёнок, порог и тайник на месте")
+	g.goal = "crystals"
+	check(HeroSkill.keep_cells(g).is_empty(), "на других уровнях порога нет")
+
+
+func _test_wave_pet() -> void:
+	print("— «Волна» не заливает клетку шага кротёнка")
+	_pet_board("axolotl")
+	# ряд 12: дыры в (2, 12) — сюда кротёнок шагнёт — и больше нигде
+	for x in [0, 3, 4]:
+		_put(x, 12, 7)
+	_row(8, [6])
+	check(HeroSkill.pet_path(g) == [12 * 8 + 2], "следующий шаг кротёнка — (2, 12)")
+	_fill()
+	check(g.skill.start(g) and g.skill.targets == [8, 13], "ряд с клеткой шага — не цель, другие ряды — цели %s" % str(g.skill.targets))
+	g.skill.cancel(g)
+	# шаг с падением: кротёнок наверху, внизу яма — клетка шага и клетка, куда он упадёт
+	_pet_board("axolotl")
+	_put(1, 12, 7)
+	_put(1, 11, g.PET)
+	for x in [0, 3, 4]:
+		_put(x, 12, 7)
+	check(HeroSkill.pet_path(g) == [11 * 8 + 2, 12 * 8 + 2], "шаг (2, 11) и падение на (2, 12)")
+	check(not HeroSkill.wave_rows(g.board, g.COLS, g.ROWS, g.skill._busy(g) + HeroSkill.pet_path(g)).has(12), "яму под шагом кротёнка волна не заливает")
+	g.goal = "crystals"
+	check(HeroSkill.wave_rows(g.board, g.COLS, g.ROWS, g.skill._busy(g)).has(12), "без кротёнка тот же ряд — цель")
+
+
+func _test_skill_not_piece() -> void:
+	print("— приём — не фигура: кротёнок не шагает, таймер тайника и запас фигур не тратятся")
+	_pet_board("puppy")
+	g.pieces_used = ChestBoost.TIMER
+	g.pet_moves = ChestBoost.TIMER
+	_put(0, 11, g.STONE)
+	_fill()
+	g.skill.start(g)
+	g.skill.select(g, 0)
+	g.skill.confirm(g)
+	_settle()
+	check(g.state == g.State.PLAYING and g.has_piece, "после подкопа — та же фигура, не поражение (запас фигур исчерпан, но приём — не фигура)")
+	check(_at(1, 12) == g.PET and g.pet_dir == 1, "кротёнок не шагнул")
+	check(not g.chest_frozen and g.pieces_used == ChestBoost.TIMER, "таймер тайника не сработал, счётчик фигур тот же")
+	# «Волна» на уровне с кротёнком: очистка ряда — тоже без шага
+	_pet_board("axolotl")
+	_row(10, [4])
+	_fill()
+	g.skill.start(g)
+	g.skill.select(g, 10)
+	g.skill.confirm(g)
+	_settle()
+	check(g.state == g.State.PLAYING and _at(1, 12) == g.PET and g.pieces_used == 0, "после «Волны» кротёнок стоит, фигур — 0")
+	# а после фигуры шаг есть
+	g.hard_drop()
+	_settle()
+	check(_at(2, 12) == g.PET and g.pieces_used == 1, "после фигуры кротёнок шагнул")
+
+
+func _test_owl_pet_chest() -> void:
+	print("— «Совиное время» откатывает приём, шаг кротёнка и таймер тайника")
+	_pet_board("puppy")
+	g.pieces_used = ChestBoost.TIMER - 1
+	_put(0, 12, g.STONE)
+	_fill()
+	var board0: Array = g.board.duplicate()
+	g.hard_drop()
+	_settle()
+	check(_at(2, 12) == g.PET and g.chest_frozen and g.pieces_used == ChestBoost.TIMER, "фигура легла: кротёнок шагнул, тайник застыл")
+	g.skill.start(g)
+	g.skill.select(g, 0)
+	check(g.skill.confirm(g) and g.skill_charge == 0, "приём во время следующей фигуры")
+	_settle()
+	check(g.undo_piece(), "отмена сработала")
+	check(g.board == board0, "поле — как до фигуры: кротёнок на месте, подкоп отменён")
+	check(not g.chest_frozen and g.pieces_used == ChestBoost.TIMER - 1 and g.pet_dir == 1 and not g.pet_moved, "таймер тайника и шаг кротёнка откатились")
+	check(g.skill_charge == HeroSkill.MAX, "шкала снова полная")
+
