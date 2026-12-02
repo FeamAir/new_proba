@@ -293,6 +293,33 @@ func hit(pos: Vector2) -> bool:
 	return rect.size.x > 0.0 and rect.has_point(pos)
 
 
+## 0.21: шкала умения героя под ним (scripts/hero_skill.gd): total делений, заполнено charge.
+## Полная — деления золотые и переливаются, по шкале бежит блик; full_t — секунд с заполнения (вспышка).
+static func draw_skill_bar(ci: CanvasItem, r: Rect2, charge: int, total: int, col: Color, t: float, full_t: float) -> void:
+	var full := charge >= total
+	var gap := 3.0
+	var w := (r.size.x - gap * (total - 1)) / total
+	var pulse := 0.5 + 0.5 * sin(t * 5.0)
+	if full:
+		var pop := clampf(1.0 - full_t / 0.6, 0.0, 1.0)
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(12)
+		sb.bg_color = Color(GOLD, 0.25 + 0.25 * pulse + 0.4 * pop)
+		sb.draw(ci.get_canvas_item(), r.grow(5.0 + 6.0 * pop))
+	for i in total:
+		var cell := Rect2(r.position.x + i * (w + gap), r.position.y, w, r.size.y)
+		var c := Color(0.16, 0.1, 0.3, 0.95)
+		if i < charge:
+			c = col
+			if full:
+				var wave := 0.5 + 0.5 * sin(t * 6.0 - i * 0.7)
+				c = GOLD.lerp(Color(1, 1, 1), 0.35 * wave)
+		ci.draw_rect(cell, c)
+		if i < charge:
+			ci.draw_rect(Rect2(cell.position, Vector2(cell.size.x, cell.size.y * 0.35)), Color(1, 1, 1, 0.25))
+	ci.draw_rect(r.grow(2.0), Color(1, 1, 1, 0.35 if full else 0.18), false, 2.0)
+
+
 # ---------- Рисование эффектов ----------
 
 static func _ellipse(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color) -> void:

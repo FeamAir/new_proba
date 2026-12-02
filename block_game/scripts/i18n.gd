@@ -784,9 +784,9 @@ static func has(key: String) -> bool:
 	return has_in(DEFAULT, key)
 
 
-## Словари языка l: основной и блоки версий (0.15, 0.16, 0.17, 0.18, 0.18 «праздник каскада», 0.19 «звёзды»)
+## Словари языка l: основной и блоки версий (0.15, 0.16, 0.17, 0.18, 0.18 «праздник каскада», 0.19 «звёзды», 0.21 «умение героя»)
 static func _dicts(l: String) -> Array:
-	return [STR.get(l, {}), STR_015.get(l, {}), STR_016.get(l, {}), STR_017_TOUR.get(l, {}), STR_018.get(l, {}), STR_018_FUN.get(l, {}), STR_018_GOALS.get(l, {}), STR_PRIVACY.get(l, {}), STR_019_STARS.get(l, {})]
+	return [STR.get(l, {}), STR_015.get(l, {}), STR_016.get(l, {}), STR_017_TOUR.get(l, {}), STR_018.get(l, {}), STR_018_FUN.get(l, {}), STR_018_GOALS.get(l, {}), STR_PRIVACY.get(l, {}), STR_019_STARS.get(l, {}), STR_021_SKILL.get(l, {})]
 
 
 ## Есть ли ключ в языке l (в основном словаре или в блоках версий)
@@ -1508,5 +1508,108 @@ const STR_019_STARS := {
 		"win_pieces_forms": "фигуру|фигуры|фигур",
 		"win_perfect": "Отлично! Все три звезды!",
 		"tut_stars": "Меньше фигур — больше звёзд! Смотри счётчик справа",
+	},
+}
+
+
+# ---------- 0.21: умение героя и экран «почти получилось» ----------
+## Приём героя (scripts/hero_skill.gd): названия приёмов skill_name_<приём> (sight, wave, dig, spark),
+## строка прицела над полем «<название>: <skill_aim_…>», кнопки, подсказка обучения; фразы героя
+## say_<герой>_skill_<n> и ободрение на экране поражения say_<герой>_near_<n> (scripts/hero_say.gd).
+## Экран «почти получилось» (scripts/near_miss.gd): near_<цель> + слово по числу (near_*_forms).
+const STR_021_SKILL := {
+	"en": {
+		"skill_name_sight": "Night Vision",
+		"skill_name_wave": "Wave",
+		"skill_name_dig": "Dig",
+		"skill_name_spark": "Spark",
+		"skill_aim_sight": "pick a piece",
+		"skill_aim_wave": "pick a row",
+		"skill_aim_dig": "pick a column",
+		"skill_aim_spark": "pick a stone",
+		"skill_aim_again": "tap again to use",
+		"skill_ok": "Use",
+		"skill_cancel": "Cancel",
+		"skill_none": "Nothing to aim at now",
+		"skill_hint": "Bar is full! Tap your buddy for a special move",
+		"near_title": "So close!",
+		"near_crystals": "Just %d %s left to free!",
+		"near_crystal_forms": "crystal|crystals|crystals",
+		"near_pet": "The mole had %d %s to go",
+		"near_row_forms": "row|rows|rows",
+		"near_chest": "The cache needed %d more %s",
+		"near_cell_forms": "cell|cells|cells",
+		"near_done": "Goal %d%% done",
+		"say_owl_skill_0": "I see it all!",
+		"say_owl_skill_1": "Owl eyes!",
+		"say_owl_skill_2": "Whoo, I see!",
+		"say_owl_near_0": "So very close!",
+		"say_owl_near_1": "One more try!",
+		"say_owl_near_2": "Almost there!",
+		"say_axolotl_skill_0": "Go, wave!",
+		"say_axolotl_skill_1": "Bloop, all full!",
+		"say_axolotl_skill_2": "Splash!",
+		"say_axolotl_near_0": "Nearly swam there!",
+		"say_axolotl_near_1": "Bloop, again!",
+		"say_axolotl_near_2": "So close!",
+		"say_puppy_skill_0": "Dig dig dig!",
+		"say_puppy_skill_1": "Woof! Tunnel!",
+		"say_puppy_skill_2": "I'll dig through!",
+		"say_puppy_near_0": "Woof, almost!",
+		"say_puppy_near_1": "Again, okay?",
+		"say_puppy_near_2": "I believe in us!",
+		"say_kitten_skill_0": "A spark!",
+		"say_kitten_skill_1": "Purr, fire!",
+		"say_kitten_skill_2": "Pff, boom!",
+		"say_kitten_near_0": "Purr, so close!",
+		"say_kitten_near_1": "One more go!",
+		"say_kitten_near_2": "We nearly did it!",
+	},
+	"ru": {
+		"skill_name_sight": "Ночное зрение",
+		"skill_name_wave": "Волна",
+		"skill_name_dig": "Подкоп",
+		"skill_name_spark": "Искра",
+		"skill_aim_sight": "выбери фигуру",
+		"skill_aim_wave": "выбери ряд",
+		"skill_aim_dig": "выбери колонку",
+		"skill_aim_spark": "выбери камень",
+		"skill_aim_again": "коснись ещё раз",
+		"skill_ok": "Готово",
+		"skill_cancel": "Отмена",
+		"skill_none": "Сейчас некуда",
+		"skill_hint": "Шкала полна! Коснись героя — его особый приём",
+		"near_title": "Почти получилось!",
+		"near_crystals": "Осталось освободить %d %s!",
+		"near_crystal_forms": "кристалл|кристалла|кристаллов",
+		"near_pet": "Кротёнку оставалось %d %s",
+		"near_row_forms": "ряд|ряда|рядов",
+		"near_chest": "Тайнику не хватило %d %s",
+		"near_cell_forms": "клетки|клеток|клеток",
+		"near_done": "Цель выполнена на %d%%",
+		"say_owl_skill_0": "Вижу насквозь!",
+		"say_owl_skill_1": "Ух, всё вижу!",
+		"say_owl_skill_2": "Совиный глаз!",
+		"say_owl_near_0": "Чуть-чуть не хватило!",
+		"say_owl_near_1": "Ещё разок — и всё!",
+		"say_owl_near_2": "Мы почти у цели!",
+		"say_axolotl_skill_0": "Волна, вперёд!",
+		"say_axolotl_skill_1": "Буль — и полно!",
+		"say_axolotl_skill_2": "Заливаю!",
+		"say_axolotl_near_0": "Почти доплыли!",
+		"say_axolotl_near_1": "Буль, ещё разок!",
+		"say_axolotl_near_2": "Совсем рядом!",
+		"say_puppy_skill_0": "Копаю-копаю!",
+		"say_puppy_skill_1": "Гав! Подкоп!",
+		"say_puppy_skill_2": "Сейчас пророю!",
+		"say_puppy_near_0": "Гав, почти!",
+		"say_puppy_near_1": "Ещё раз, а?",
+		"say_puppy_near_2": "Я верю в нас!",
+		"say_kitten_skill_0": "Искорка!",
+		"say_kitten_skill_1": "Мур, огонёк!",
+		"say_kitten_skill_2": "Фыр — и бум!",
+		"say_kitten_near_0": "Мур, чуть-чуть!",
+		"say_kitten_near_1": "Ещё попытку!",
+		"say_kitten_near_2": "Мы почти смогли!",
 	},
 }

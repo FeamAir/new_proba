@@ -167,6 +167,16 @@ var chest_shards := 0           # осколков в тайнике (3–5), п
 var blast_cells: Array = []     # клетки вне очищаемых рядов, которые выбьет взрыв (на время CLEARING)
 var blast_bombs: Array = []     # центры взорвавшихся бомб (Vector2i)
 
+## 0.21: умение героя (scripts/hero_skill.gd) и экран «почти получилось» (scripts/near_miss.gd).
+## Шкала и очередь фигур — простые переменные: «Совиное время» снимает и откатывает их вместе с полем.
+const HeroSkill := preload("res://scripts/hero_skill.gd")
+const NearMiss := preload("res://scripts/near_miss.gd")
+var skill_charge := 0           # делений шкалы (0..HeroSkill.MAX)
+var skill_earned := 0           # делений набрано за попытку (для робота-тестера)
+var skill_queue: Array = []     # фигуры после «Далее» (после «Ночного зрения»)
+var skill = HeroSkill.new()
+var near = NearMiss.new()
+
 var fall_timer := 0.0
 var lock_timer := 0.0
 var lock_resets := 0
@@ -391,6 +401,8 @@ func start_level(n: int) -> void:
 	juice.reset()
 	say.reset()
 	owl.reset()
+	skill.reset(self)  # 0.21
+	near.start(self)
 	_snapped = false
 	paused_from = State.PLAYING
 	tut.on_start(self)
@@ -517,7 +529,7 @@ func _recover_flow() -> void:
 
 func _spawn() -> void:
 	piece_type = next_type
-	next_type = _pick_type(piece_type)
+	next_type = skill_queue.pop_front() if not skill_queue.is_empty() else _pick_type(piece_type)  # 0.21: очередь «Ночного зрения»
 	piece_cells = SHAPES[piece_type].cells.duplicate()
 	var w := 0
 	for c in piece_cells:
@@ -551,6 +563,7 @@ func _respawn_same() -> void:
 func undo_piece() -> bool:
 	if not owl.undo(self):
 		return false
+	skill.cancel(self)  # 0.21: прицел приёма снимается (шкала откатилась вместе со снимком)
 	particles.clear()
 	juice.reset()
 	play_hero.reset()
@@ -694,6 +707,7 @@ func _check_lines() -> bool:
 		chain += 1
 		if chain == 3:
 			big_chains += 1
+	skill.on_links(self, chain, blast_bombs.size())  # 0.21: шкала умения героя
 	var n := clearing_rows.size()
 	var gained: int = LINE_SCORES[mini(n, 4)] * chain
 	var freed := 0
@@ -837,6 +851,8 @@ func goal_status() -> String:
 func _after_chain() -> void:
 	if goal_done():
 		_win()
+	elif has_piece:
+		skill.resume_piece(self)  # 0.21: очистка от приёма героя — фигура уже на поле
 	else:
 		_set_state(State.PLAYING)
 		_spawn()
@@ -882,6 +898,7 @@ func _lose() -> void:
 	if assist.track:
 		_save()
 	_set_state(State.LOSE)
+	near.on_lose(self)  # 0.21: «почти получилось»
 	state_time = -RESULT_BEAT  # 0.17: сначала герой на панели грустит, потом окно поражения
 	play_hero.on_lose()
 	play("gameover")
@@ -900,6 +917,8 @@ func step(delta: float) -> void:
 			if state_time > 2.0:
 				go_home()
 		State.PLAYING:
+			if skill.holds():
+				return  # 0.21: прицел приёма / подсказка — фигура стоит
 			if not has_piece:
 				_recover_flow()  # 0.19: не «замерзать» без фигуры
 				return
@@ -1061,6 +1080,7 @@ func _process(delta: float) -> void:
 	juice.update(delta)  # 0.18: эффекты праздника — в настоящем времени
 	say.update(delta)
 	owl.update(self, delta)
+	skill.update(self, delta)
 	boom_fx.update(delta)
 	var k: float = juice.time_k() if state in [State.PLAYING, State.CLEARING, State.SETTLE] else 1.0
 	step(delta * k)  # 0.18: на ×3+ — короткое замедление
@@ -1155,6 +1175,8 @@ func _key(e: InputEventKey) -> void:
 
 
 func _press(n: String) -> void:
+	if skill.aiming:
+		return  # 0.21: во время прицела приёма фигура не двигается
 	match n:
 		"left": move(-1)
 		"right": move(1)
@@ -1222,6 +1244,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 			if not assist_ui.tap_pause(pos):
 				_pause_menu_tap(pos)
 			return
+	if skill.tap(self, pos):  # 0.21: прицел приёма; касание героя с полной шкалой
+		return
 	if tut.on_tap(self, pos):  # 0.9: шаг-пояснение обучения закрывается касанием
 		return
 	if pause_rect.grow(12).has_point(pos):
@@ -1411,6 +1435,7 @@ func _draw() -> void:
 	if state in [State.PLAYING, State.CLEARING, State.SETTLE, State.WIN, State.LOSE]:
 		owl.draw(self)  # 0.18: кнопка «Совиное время»
 	if state in [State.PLAYING, State.CLEARING, State.SETTLE]:
+		skill.draw(self)  # 0.21: прицел приёма героя, подсказка
 		tut.draw(self)
 	_draw_overlay()
 
@@ -1642,6 +1667,7 @@ func _draw_panel() -> void:
 	# 0.17: герой в своём наряде — от последней строки до низа поля
 	var top := sy + val + 24.0 + gh
 	var bottom := board_pos.y + ROWS * CELL
+	skill.draw_panel(self, Rect2(panel_x - 8, top, pw + 16, bottom - top))  # 0.21: шкала умения, свечение героя
 	if bottom - top > 120.0:
 		var kind: String = meta.hero if meta.hero != "" else "owl"
 		play_hero.draw_on(self, kind, meta.outfit(), Rect2(panel_x - 8, top, pw + 16, bottom - top))

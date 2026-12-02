@@ -28,6 +28,7 @@ var flash_col := Color.WHITE
 var banner := ""
 var banner_t := 99.0
 var banner_col := Color("#FFB547")
+var banner_k := 1.0         # 0.21: масштаб надписи (длинное название приёма героя ужимается по ширине поля)
 var flyers: Array = []      # {"from", "to", "t", "delay"}
 var bump := 0.0             # «подпрыгивание» счётчика кристаллов 0..1
 var zoom := 0.0             # 0..1 приближение (последний кристалл)
@@ -113,6 +114,7 @@ func on_cascade(chain: int) -> void:
 	flash_col = Color(1, 1, 1) if chain == 3 else Color("#FFE3A3")
 	banner = I18n.t(key)
 	banner_t = 0.0
+	banner_k = 1.0
 	banner_col = Color("#FFB547") if chain == 3 else Color("#FF8FD8")
 
 
@@ -123,6 +125,21 @@ func on_boom(n: int) -> void:
 	flash_col = Color("#FF9A3C")
 	slow = maxf(slow, SLOW_TIME * 0.7)
 	vibrate(50 + 15 * mini(n, 4))
+
+
+## 0.21: приём героя (scripts/hero_skill.gd): вспышка цвета приёма, надпись-название, замедление, вибрация.
+func on_skill(text: String, col: Color) -> void:
+	flash = maxf(flash, FLASH_TIME * 1.3)
+	flash_col = col
+	slow = maxf(slow, SLOW_TIME)
+	banner = text
+	banner_t = 0.0
+	banner_col = col.lightened(0.25)
+	banner_k = 1.0
+	if g.font:
+		var w: float = g.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, BANNER_FONT).x * 96.0 / BANNER_FONT * 1.2
+		banner_k = minf(1.0, (g.COLS * g.CELL - 20.0) / maxf(w, 1.0))
+	vibrate(45)
 
 
 ## Освобождённый кристалл в точке from летит к счётчику на панели.
@@ -182,7 +199,7 @@ func draw() -> void:
 			sc = 1.2 - minf((age - 0.14) / 0.12, 1.0) * 0.2
 		var a := clampf((BANNER_TIME - age) / 0.3, 0.0, 1.0)
 		# 0.19: шрифт одного размера BANNER_FONT, «прыжок» надписи — масштабом (game.gd draw_text_k)
-		var size := 96.0 * sc
+		var size := 96.0 * sc * banner_k
 		var k := size / BANNER_FONT
 		var c := Vector2(g.board_pos.x + bsize.x / 2.0, g.board_pos.y + bsize.y * 0.36)
 		for o in [Vector2(-5, 0), Vector2(5, 0), Vector2(0, -5), Vector2(0, 5), Vector2(4, 6)]:

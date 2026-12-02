@@ -35,6 +35,7 @@ const STEPS := [
 ]
 const WARDROBE := "wardrobe"
 const UNDO_HINT := "undo"  # 0.18: подсказка «Совиного времени» (scripts/owl_time.gd), один раз
+const SKILL_HINT := "skill"  # 0.21: «Шкала полна! Коснись героя…» (scripts/hero_skill.gd), один раз
 const FIRST_PIECE := 1   # палочка из трёх: повернуть и бросить в колодец — каскад ×2
 
 var enabled := true      # false — без обучения (робот-тестер)
@@ -181,6 +182,7 @@ func replay() -> void:
 	for s in STEPS:
 		seen.erase(s.id)
 	seen.erase(UNDO_HINT)
+	seen.erase(SKILL_HINT)
 	cur = ""
 	queued = ""
 
@@ -220,7 +222,7 @@ func load_from(cfg: ConfigFile, max_level: int) -> void:
 	var a = cfg.get_value("tutorial", "seen", [])
 	if a is Array:
 		for id in a:
-			if id is String and (id == WARDROBE or id == UNDO_HINT or not step_by_id(id).is_empty()):
+			if id is String and (id == WARDROBE or id == UNDO_HINT or id == SKILL_HINT or not step_by_id(id).is_empty()):
 				seen[id] = true
 
 
