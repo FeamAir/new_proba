@@ -50,13 +50,23 @@ extends SceneTree
 ## цель — все 4 клетки). Оценка хода: на уровне «кротёнок» — глубина зверька и заполненность
 ## рядов под ним, на уровне «тайник» — исчезнувшие клетки тайника и заполненность его рядов;
 ## кристаллы там — только очки. Столбец «цель» в таблице: crystals / pet / chest, «бомб» — взрывов за партию.
-## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после.
+## 0.21: кротёнок идёт к норке (scripts/pet_walk.gd). После каждой фигуры и её каскадов робот, как игра,
+## делает шаг кротёнка (PetWalk.step_resolve), затем прогнозирует его путь без новых фигур на PET_LOOK
+## шагов (PetWalk.forecast): дойдёт сам до норки за оставшийся запас — польза W_GOAL минус шаги; иначе —
+## штраф W_PET за «расстояние» (колонки до стены с норкой + 1,5 × ряды до ряда норки) в лучшей точке пути.
+## Так робот засыпает ямы на пути (мост), ставит ступеньку к норке (лесенка) и не строит перед кротёнком
+## стенку в 2 клетки. Уровень с кротёнком проигрывается, когда кончился запас фигур (game.gd pet_moves).
+## Для подбора par: --set=moves:200 (запас без предела), --set=side:-1,door:3 — сторона и ряд норки.
+## --trace=1 — поле после каждой фигуры (K — кротёнок, < > — норка).
+## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после (при одновременных
+## прогонах и при прерывании — проверьте сохранение сами: победа робота записывает save.cfg).
 
 const SAVE := "user://save.cfg"
 const Gravity := preload("res://scripts/gravity.gd")
 const Specials := preload("res://scripts/specials.gd")
 const Levels := preload("res://scripts/levels.gd")
 const StarGoal := preload("res://scripts/star_goal.gd")  # 0.19: нормы звёзд (для --slack и итога)
+const PetWalk := preload("res://scripts/pet_walk.gd")  # 0.21: шаг кротёнка к норке
 # Номера фигур в расчётах робота — заведомо больше игровых, чтобы не совпасть.
 const SIM_ID := 1000000
 
@@ -77,6 +87,8 @@ const SAFE_H := 8
 const W_CROW := 2.0      # бонус за заполненность рядов с кристаллами (и рядов цели)
 const W_GOAL := 1000.0   # 0.18: ряд глубже для кротёнка / клетка тайника — как кристалл
 const W_SIDE := 60.0     # 0.18: кристалл на уровне с другой целью — только очки
+const W_PET := 250.0     # 0.21: за единицу «расстояния» кротёнка до норки (PetWalk.forecast cost)
+const PET_LOOK := 24     # 0.21: на сколько шагов вперёд робот прогнозирует путь кротёнка
 
 var look := false
 var tuck := false
@@ -87,6 +99,7 @@ var fuzz := 0.0       # 0.19: --fuzz, шум в оценке хода
 var seek := 1.0       # 0.19: --seek, насколько робот «охотится» за целью уровня
 var slack := 1.0      # 0.19: --slack, во сколько раз больше фигур тратит живой игрок (только для звёзд)
 var hurry := 0.6
+var trace := false    # 0.21: --trace=1, поле после каждой фигуры
 var spent := 0.0      # модельное время, потраченное на последнюю фигуру (секунды)
 var rushed_n := 0     # фигур, положенных в спешке (за прогон)
 var panic_n := 0      # фигур, упавших почти на месте появления (за прогон)
@@ -116,6 +129,7 @@ func _initialize() -> void:
 	slack = float(args.slack)
 	rush = (args.rush == "1") if args.rush != "" else err > 0.0
 	hurry = float(args.hurry)
+	trace = args.get("trace", "0") == "1"
 	for kv in String(args.set).split(",", false):
 		var pr: PackedStringArray = kv.split(":")
 		var val = (float(pr[1]) if pr[1].contains(".") else int(pr[1])) if pr[1].is_valid_float() else pr[1]  # 0.18: и строки (goal:pet)
@@ -131,6 +145,8 @@ func _initialize() -> void:
 	root.add_child(G)
 	G.tut.enabled = false     # 0.9: без обучения и без счётчика попыток
 	G.assist.track = false
+	G.meta.lantern = 0        # 0.21: без бонусов «Фонаря Уха» и бустера из сохранения игрока
+	G.meta.boost_next = ""
 	COLS = G.COLS
 	ROWS = G.ROWS
 	EMPTY = G.EMPTY
@@ -291,6 +307,8 @@ func _play(max_pieces: int) -> Dictionary:
 		while (G.state == G.State.CLEARING or G.state == G.State.SETTLE) and guard < 1000:
 			G.step(0.05)
 			guard += 1
+		if trace:
+			_trace_board()
 		if G.chain > 0:
 			res.clears += 1
 			res.chain_sum += G.chain
@@ -302,6 +320,18 @@ func _play(max_pieces: int) -> Dictionary:
 		res.win = true
 		res.stars = G.last_stars
 	return res
+
+
+## 0.21: --trace=1 — поле после каждой фигуры (K — кротёнок, < или > — норка, # — камень, цифры — фигуры).
+func _trace_board() -> void:
+	print("фигура %d, кротёнок смотрит %s, состояние %d" % [G.pieces_used, "←" if G.pet_dir < 0 else "→", G.state])
+	for y in ROWS:
+		var s := "<" if (G.pet_side < 0 and y == G.pet_door) else "|"
+		for x in COLS:
+			var v: int = G.board[y * COLS + x]
+			s += "." if v == EMPTY else ("K" if v == G.PET else ("#" if v == G.STONE else ("*" if v == CRYSTAL else ("B" if v == G.BOMB else str(v)))))
+		s += ">" if (G.pet_side > 0 and y == G.pet_door) else "|"
+		print(s)
 
 
 func _rotations(t: int) -> Array:
@@ -377,8 +407,22 @@ func _make(b: PackedInt32Array, ids: PackedInt32Array, t: int, cells: Array, r: 
 			nb[y * COLS + c.x + p.x] = t
 			nids[y * COLS + c.x + p.x] = new_id
 	var sim := _resolve(nb, nids)
-	return {"rot": r, "x": ox, "tx": slide.x, "ty": rest_y, "board": nb, "ids": nids, "crystals": sim.crystals, "lines": sim.lines,
-		"chain": sim.chain, "chest": sim.chest, "pet_y": Specials.pet_row(nb, COLS), "top_out": top_out}
+	var out := {"rot": r, "x": ox, "tx": slide.x, "ty": rest_y, "board": nb, "ids": nids, "crystals": sim.crystals, "lines": sim.lines,
+		"chain": sim.chain, "chest": sim.chest, "top_out": top_out, "home": false, "home_in": -1, "pet_cost": 0.0}
+	if G.goal == "pet" and not top_out:
+		# 0.21: после фигуры и каскадов кротёнок шагает (PetWalk), затем прогноз: дойдёт ли он сам до норки
+		# за оставшиеся фигуры и насколько близко подойдёт (колонки до стены + ряды до ряда норки)
+		var st := {"dir": G.pet_dir, "side": G.pet_side, "door": G.pet_door}
+		var ps: Dictionary = PetWalk.step_resolve(nb, nids, COLS, ROWS, EMPTY, st, G.FALL_ALL)
+		out.crystals += ps.crystals
+		out.lines += ps.lines
+		out.home = ps.home
+		if not ps.home:
+			var left: int = G.pet_moves - G.pieces_used - 1
+			var fc: Dictionary = PetWalk.forecast(nb, nids, COLS, ROWS, EMPTY, st, PET_LOOK)
+			out.home_in = fc.home if fc.home <= left else -1  # дойдёт, но запаса фигур не хватит
+			out.pet_cost = fc.cost
+	return out
 
 
 # Очистка линий с каскадом, как в игре («липкая» гравитация из scripts/gravity.gd;
@@ -412,9 +456,8 @@ func _features(b: PackedInt32Array) -> float:
 	var crow := 0
 	# 0.18: «ряды цели» — с кристаллами (обычная цель), с тайником, под кротёнком
 	var target: int = CRYSTAL if G.goal == "crystals" else (G.CHEST if G.goal == "chest" else -2)
-	var pet_y := Specials.pet_row(b, COLS) if G.goal == "pet" else -1
 	for y in ROWS:
-		var has_c := pet_y >= 0 and y > pet_y
+		var has_c := false
 		var filled := 0
 		for x in COLS:
 			var v: int = b[y * COLS + x]
@@ -436,9 +479,11 @@ func _score(p: Dictionary) -> float:
 ## 0.18: польза хода для цели уровня: кристаллы, ряды, на которые опустился кротёнок, клетки тайника.
 func _gain(p: Dictionary) -> float:
 	match G.goal:
-		"pet":
-			var now := Specials.pet_row(G.board, COLS)
-			return W_SIDE * p.crystals + W_GOAL * maxi(0, p.pet_y - now)
+		"pet":  # 0.21: дойдёт сам — чем скорее, тем лучше; иначе — чем ближе подойдёт к норке
+			var gp: float = W_SIDE * p.crystals - W_PET * p.pet_cost
+			if p.home_in > 0:
+				gp += W_GOAL - 20.0 * p.home_in
+			return gp
 		"chest":
 			return W_SIDE * p.crystals + W_GOAL * p.chest
 	return W_CRYSTAL * p.crystals
@@ -448,7 +493,7 @@ func _gain(p: Dictionary) -> float:
 func _wins(p: Dictionary) -> bool:
 	match G.goal:
 		"pet":
-			return p.pet_y == ROWS - 1
+			return p.home
 		"chest":
 			return G.chest_left - p.chest <= 0
 	return G.crystals_left - p.crystals <= 0

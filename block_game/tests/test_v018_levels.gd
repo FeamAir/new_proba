@@ -50,11 +50,19 @@ func _initialize() -> void:
 
 
 # Высота занятой части поля (рядов снизу до самой верхней занятой клетки) и число занятых клеток.
+## 0.21: кротёнок и новый камень его островка (game.gd pet_perch) на высоте 6–8 рядов не считаются —
+## это не камень уровня, а «старт» кротёнка, идущего к норке (scripts/pet_walk.gd).
 func _fill(g) -> Array:
 	var top: int = g.ROWS
 	var cells := 0
+	var skip := {}
+	var pi: int = g.board.find(g.PET)
+	if pi >= 0:
+		skip[pi] = true
+	for i in g.pet_perch:
+		skip[i] = true
 	for i in g.board.size():
-		if g.board[i] != g.EMPTY:
+		if g.board[i] != g.EMPTY and not skip.has(i):
 			cells += 1
 			top = mini(top, i / g.COLS)
 	return [g.ROWS - top, cells]
