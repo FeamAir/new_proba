@@ -24,6 +24,7 @@ const GOLD := Color("#FFD36B")
 const OK_COL := Color("#3DDC97")
 const RED := Color("#FF5A7A")
 const DARK_TEXT := Color("#2A1A0A")
+const REPLAY := Color("#8F7BFF")
 
 var g
 var album
@@ -354,7 +355,7 @@ func _draw_day() -> void:
 	close_btn(Rect2(P.end.x - 84, P.position.y + 16, 68, 68))
 	# --- уровень дня ---
 	var lv: Dictionary = d.level_today()
-	var L := Rect2(P.position.x + 24, P.position.y + 100, P.size.x - 48, 290)
+	var L := Rect2(P.position.x + 24, P.position.y + 100, P.size.x - 48, 300)
 	g._rbox(L, CARD, 28)
 	outline(L.grow(-1), Color(GOLD, 0.35), 27)
 	theme_icon(str(lv.get("theme", "crystals")), L.position + Vector2(84, 96), 120)
@@ -371,18 +372,18 @@ func _draw_day() -> void:
 		g.screens.shard_icon(Vector2(tx + 14, L.position.y + 166), 13)
 		_left(Vector2(tx + 36, L.position.y + 177), I18n.t("daily_reward") % Daily.LEVEL_SHARDS, 26, g.CRYSTAL_COL, tw - 90)
 		FindsDraw.draw_mystery(g, Vector2(L.end.x - 50, L.position.y + 160), 50, t)
-	btn("play", Rect2(L.get_center().x - 170, L.end.y - 96, 340, 78), I18n.t("daily_replay") if d.level_paid() else I18n.t("daily_play"), not d.level_paid(), 36)
+	btn("play", Rect2(L.get_center().x - 170, L.end.y - 98, 340, 80), I18n.t("daily_replay") if d.level_paid() else I18n.t("daily_play"), not d.level_paid(), 36, Color(0, 0, 0, 0) if not d.level_paid() else REPLAY)
 	# --- задания ---
 	var ty := L.end.y + 50
 	_left(Vector2(P.position.x + 30, ty), I18n.t("tasks_title"), 32, GOLD, 400)
 	_center(P.end.x - 80, ty, "%d/3" % d.done_count(), 30, g.TEXT, 100)
 	for i in d.tasks.size():
-		_draw_task(i, Rect2(P.position.x + 24, ty + 20 + i * 122, P.size.x - 48, 110))
+		_draw_task(i, Rect2(P.position.x + 24, ty + 20 + i * 130, P.size.x - 48, 116))
 	# --- бонус за все три ---
-	var B := Rect2(P.position.x + 24, ty + 20 + 3 * 122 + 4, P.size.x - 48, 112)
+	var B := Rect2(P.position.x + 24, ty + 20 + 3 * 130 + 6, P.size.x - 48, 116)
 	_draw_bonus(B)
 	# --- коллекция находок ---
-	var A := Rect2(P.position.x + 24, B.end.y + 18, P.size.x - 48, 92)
+	var A := Rect2(P.position.x + 24, B.end.y + 20, P.size.x - 48, 96)
 	rects["album"] = A
 	g._rbox(A, Color(0.22, 0.14, 0.38, 0.96), 26)
 	outline(A.grow(-1), Color("#E0B27A", 0.5), 25)
@@ -556,7 +557,7 @@ func draw_win() -> void:
 	sc.avatar(Vector2(cx, y0 + 110 - hop), 78, g.ACCENT)
 	var title := I18n.t("daily_win_title")
 	sc._shadow_text(cx, y0 + 250, title, _fit(title, 660, 50), GOLD)
-	var lv: Dictionary = g.daily.make_level(g.daily.playing_day, g.daily.ref) if g.daily.playing_day == g.daily.day else {}
+	var lv: Dictionary = g.daily.level_of(g.daily.playing_day) if g.daily.playing_day > 0 else {}
 	var sub := Daily.date_text(g.daily.playing_day)
 	if not lv.is_empty():
 		sub = I18n.t("theme_" + str(lv.get("theme", "crystals"))) + " · " + sub

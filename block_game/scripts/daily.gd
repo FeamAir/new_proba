@@ -70,6 +70,8 @@ var just_done: Array = []   # задания, выполненные тольк�
 var _skill_used := 0
 var _chain_seen := 0
 var _deep_seen := 0
+var _lv_key := Vector2i(-1, -1)
+var _lv := {}
 
 
 func _init() -> void:
@@ -260,9 +262,17 @@ static func _shuffle(a: Array, r: RandomNumberGenerator) -> void:
 		a[j] = t
 
 
-## Строка уровня дня на сегодня (после sync).
+## Строка уровня дня на сегодня (после sync). Запоминается: окно «Сегодня» рисует её каждый кадр.
 func level_today() -> Dictionary:
-	return make_level(day, ref)
+	return level_of(day)
+
+
+## Строка уровня дня d для уровня игрока ref (с запоминанием последней).
+func level_of(d: int) -> Dictionary:
+	if _lv_key != Vector2i(d, ref):
+		_lv_key = Vector2i(d, ref)
+		_lv = make_level(d, ref)
+	return _lv.duplicate()
 
 
 ## Начать уровень дня в игре g.

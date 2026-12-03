@@ -428,10 +428,17 @@ static func _bug(c: Vector2, u: float, col: Color, kind: String, t := 0.0) -> vo
 		_line(Vector2(c.x + u * 0.4, y), Vector2(c.x + u * 0.72, y + u * (0.05 * k - 0.1)), leg, maxf(1.5, u * 0.06))
 	if kind == "horns":
 		for sx in [-1.0, 1.0]:
+			# рожки-клешни: от головы вверх и наружу, кончики загнуты внутрь, зубчик внутрь
+			var p0 := Vector2(sx * 0.14, -0.72) * u
+			var p1 := Vector2(sx * 0.78, -0.95) * u
+			var p2 := Vector2(sx * 0.16, -1.06) * u
 			var pts := PackedVector2Array()
-			for i in 8:
-				pts.append(c + Vector2(sx * u * 0.12, -u * 0.62) + Vector2(sx * (1.0 - cos(i * 0.2)) * u * 0.9, -i * u * 0.06))
-			_ci.draw_polyline(pts, _c(Color("#5A3018")), maxf(2.0, u * 0.09), true)
+			for i in 11:
+				var q := i / 10.0
+				pts.append(c + p0 * (1.0 - q) * (1.0 - q) + p1 * 2.0 * (1.0 - q) * q + p2 * q * q)
+			_ci.draw_polyline(pts, _c(Color("#5A3018")), maxf(2.5, u * 0.11), true)
+			var mid := c + p0 * 0.25 + p1 * 0.5 + p2 * 0.25
+			_line(mid, mid + Vector2(-sx * 0.16, 0.02) * u, Color("#5A3018"), maxf(2.0, u * 0.07))
 	if kind == "glow" and not _sil:
 		var pulse := 0.5 + 0.5 * sin(t * 4.0)
 		_ci.draw_circle(c + Vector2(0, u * 0.42), u * (0.5 + 0.12 * pulse), Color(0.92, 0.95, 0.35, 0.25 + 0.15 * pulse), true, -1.0, true)
