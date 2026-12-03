@@ -1,7 +1,7 @@
 extends "res://scripts/home3d/kit.gd"
-## 3D-кубки залов (Cascado 0.14) — тот же замысел, что у 2D-рисунков (scripts/trophies.gd).
-## Кубок строится из простых фигур и тел вращения; размеры — в «единицах» 2D-рисунка
-## (высота 100 единиц = 0,32 м, основание при y2d = 50), поэтому профили 2D и 3D совпадают.
+## 3D-короны глав с самоцветами залов (Cascado 0.22; до 0.22 — 10 кубков залов) — тот же замысел,
+## что у 2D-рисунков (scripts/trophies.gd). Корона строится из простых фигур и тел вращения; размеры —
+## в «единицах» 2D-рисунка (100 единиц = 0,32 м).
 ##
 ## Как кубки остаются лёгкими для телефона:
 ##   * свои материалы-шейдеры БЕЗ источников света: металл, камень, стекло, силуэт — блеск, грани,
@@ -23,6 +23,8 @@ var _ghost := false
 var _ghost_col := Color(1, 1, 1)
 ## Детали, которые двигаются (их не склеиваем): узлы
 var moving := []
+## Высокое качество: ореолы и анимации деталей (в простом — без них)
+var high_fx := true
 
 
 # ---------- Материалы ----------
@@ -444,49 +446,84 @@ static func arc2(c: Vector2, rx: float, ry: float, a0: float, a1: float, n := 10
 	return out
 
 
-# ---------- Кубки ----------
+# ---------- 0.22: корона главы и самоцветы ----------
 
-## Построить кубок n (1..10) в узле p: основание — в начале координат, «лицо» — к +Z.
-## ghost — полупрозрачный силуэт цвета col (кубок ещё не получен).
-func trophy(p: Node3D, n: int, ghost := false, col := Color(1, 1, 1)) -> void:
+## Радиус обруча короны и высота подушки (единицы рисунка)
+const CROWN_R := 33.0
+const CROWN_BASE := 18.0
+const CROWN_BAND := 13.0
+## Передние зубцы с гнёздами: углы от -FRONT_ARC до +FRONT_ARC (к зрителю — +Z)
+const FRONT_ARC := 1.2
+
+
+## Угол зубца с гнездом k (1..10): слева направо, как в 2D (scripts/trophies.gd)
+static func socket_angle(k: int) -> float:
+	return lerpf(-FRONT_ARC, FRONT_ARC, (clampi(k, 1, 10) - 1) / 9.0)
+
+
+## Построить корону главы ch в узле p: основание — в начале координат, «лицо» — к +Z.
+## filled — сколько гнёзд с самоцветами (1..filled); appearing — гнёзда, где самоцвет сейчас «вскочит»
+## (узел gem_k создаётся, но двигается отдельно — его масштаб задаёт полка); ghost — силуэт цвета col.
+func crown(p: Node3D, ch: int, filled: int, ghost := false, col := Color(1, 1, 1), appearing := []) -> void:
 	_ghost = ghost
 	_ghost_col = col
-	match clampi(n, 1, 10):
-		1: _t_amethyst(p)
-		2: _t_emerald(p)
-		3: _t_flame(p)
-		4: _t_frost(p)
-		5: _t_heart(p)
-		6: _t_wave(p)
-		7: _t_amber(p)
-		8: _t_moon(p)
-		9: _t_fireflies(p)
-		10: _t_crown(p)
+	var metal := Chapters.crown_metal(ch)
+	var cush: Color = Trophies2D.CUSHIONS[(maxi(1, ch) - 1) % Trophies2D.CUSHIONS.size()]
+	# бархатная подушка с золотыми кисточками
+	part(p, sphere(1.0, 22), "velvet", cush, Vector3(0, 9.5 * U, 0), Vector3.ZERO, Vector3(40, 10, 34) * U)
+	for i in 4:
+		var c := Vector3([-1, 1, 1, -1][i] * 32, 7, [-1, -1, 1, 1][i] * 26) * U
+		part(p, sphere(2.6 * U, 8), "metal", metal, c)
+		part(p, cyl(0.9 * U, 2.6 * U, 7 * U, 8), "metal", metal.darkened(0.1), c + Vector3(0, -4.5, 0) * U)
+	var cr := node(p, Vector3(0, CROWN_BASE * U, 0))
+	cr.name = "crown"
+	# обруч: кольцо с толщиной (тело вращения)
+	part(cr, lathe([Vector2(CROWN_R * U, 0), Vector2((CROWN_R + 1.6) * U, 0.0), Vector2((CROWN_R + 1.6) * U, CROWN_BAND * U),
+		Vector2(CROWN_R * U, CROWN_BAND * U), Vector2((CROWN_R - 1.0) * U, CROWN_BAND * 0.5 * U), Vector2(CROWN_R * U, 0.0001)], 28), "metal", metal)
+	# кант снизу и сверху
+	for y in [0.6, CROWN_BAND - 0.6]:
+		part(cr, torus((CROWN_R + 0.6) * U, (CROWN_R + 2.6) * U, 28), "metal", metal.lightened(0.12), Vector3(0, y * U, 0))
+	var tooth_hi := PackedVector2Array([Vector2(-4.4, 0), Vector2(4.4, 0), Vector2(4.4, -13), Vector2(1.8, -22), Vector2(0, -26), Vector2(-1.8, -22), Vector2(-4.4, -13)])
+	var tooth_lo := PackedVector2Array([Vector2(-4.4, 0), Vector2(4.4, 0), Vector2(4.4, -8), Vector2(1.6, -14), Vector2(0, -17), Vector2(-1.6, -14), Vector2(-4.4, -8)])
+	# передние зубцы с гнёздами самоцветов
+	for k in range(1, 11):
+		var b := socket_angle(k)
+		var tall := k % 2 == 0
+		var t := node(cr, Vector3(sin(b) * (CROWN_R + 0.8) * U, (CROWN_BAND - 1.0) * U, cos(b) * (CROWN_R + 0.8) * U))
+		t.rotation = Vector3(-0.08, b, 0)
+		t.name = "tooth_%d" % k
+		flat(t, tooth_hi if tall else tooth_lo, 2.6, "metal", metal, Vector3.ZERO, Vector3.ZERO, "c_tooth_hi" if tall else "c_tooth_lo")
+		var top := 26.0 if tall else 17.0
+		part(t, sphere(1.7 * U, 8), "metal", Color("#FFF6E8") if not tall else metal.lightened(0.35), Vector3(0, (top + 1.2) * U, 0))
+		var sy := (12.0 if tall else 7.0) * U
+		# гнездо: ободок и тёмная лунка
+		part(t, torus(3.4 * U, 5.0 * U, 14), "metal", metal.darkened(0.2), Vector3(0, sy, 1.5 * U), Vector3(PI / 2.0, 0, 0))
+		part(t, cyl(3.5 * U, 3.5 * U, 1.0 * U, 12), "enamel", Color("#1A0F2E"), Vector3(0, sy, 1.4 * U), Vector3(PI / 2.0, 0, 0))
+		if k <= filled and not _ghost:
+			var gn := node(t, Vector3(0, sy, 2.2 * U))
+			gn.name = "gem_%d" % k
+			gem(gn, Vector3.ZERO, 3.6 * U, Chapters.gem_color(Chapters.gem_id(ch, k)), "gem", Vector3.ZERO, 8)
+			if appearing.has(k):
+				gn.scale = Vector3.ONE * 0.001
+				moving.append(gn)
+	# задние зубцы (без гнёзд)
+	for i in 7:
+		var b := lerpf(FRONT_ARC + 0.42, TAU - FRONT_ARC - 0.42, i / 6.0)
+		var t := node(cr, Vector3(sin(b) * (CROWN_R + 0.4) * U, (CROWN_BAND - 1.0) * U, cos(b) * (CROWN_R + 0.4) * U))
+		t.rotation = Vector3(0.08, b, 0)
+		flat(t, tooth_lo, 2.4, "metal", metal.darkened(0.08), Vector3.ZERO, Vector3.ZERO, "c_tooth_lo_b")
+	# корона собрана — мягкое сияние
+	if filled >= 10 and not _ghost and high_fx:
+		halo(p, Vector3(0, (CROWN_BASE + 14.0) * U, 4.0 * U), 0.34, Color(Trophies2D.crown_glow(ch), 0.4))
 	_ghost = false
 
 
-## Анимация детали кубка; в простом качестве детали неподвижны (склеиваются с остальными)
+## Анимация детали; в простом качестве детали неподвижны (склеиваются с остальными)
 func _anim(n: Node3D, k: String, params := {}) -> void:
 	if _ghost or not high_fx:
 		return
 	anim(n, k, params)
 	moving.append(n)
-
-
-func _t_amethyst(p: Node3D) -> void:
-	var m := Color("#B9A0EC")
-	part(p, lathe_u([Vector2(0, 50), Vector2(23, 50), Vector2(23, 46), Vector2(21, 42), Vector2(9, 37), Vector2(0, 37)], 8), "metal", m.darkened(0.08))
-	part(p, lathe_u([Vector2(5, 37.5), Vector2(5, 33), Vector2(9, 29), Vector2(9, 25), Vector2(5, 21), Vector2(0, 21)], 16), "metal", m)
-	part(p, lathe_u([Vector2(5, 22), Vector2(8, 18), Vector2(17, 12), Vector2(24, 2), Vector2(27, -10), Vector2(28, -16), Vector2(25.5, -16), Vector2(24, -8), Vector2(0, -6)], 22), "metal", m)
-	handle(p, arc2(Vector2(-25, -3), 11, 13, -PI * 0.55, -PI * 1.45), 2.6, m)
-	handle(p, arc2(Vector2(25, -3), 11, 13, -PI * 0.45, PI * 0.45), 2.6, m)
-	# кристаллы растут из чаши
-	crystal3(p, p3(0, -6, -2), 50 * U, 8 * U, Vector3(-0.08, 0.3, 0.02), Color("#B46CFF"))
-	crystal3(p, p3(-9, -7, 3), 34 * U, 6.5 * U, Vector3(0.25, 0.2, 0.5), Color("#9A50F0"))
-	crystal3(p, p3(10, -7, 1), 30 * U, 6 * U, Vector3(0.1, 0.5, -0.55), Color("#C58AFF"))
-	crystal3(p, p3(2, -7, -10), 24 * U, 5 * U, Vector3(-0.55, 0.0, -0.1), Color("#D9A8FF"))
-	gem(p, p3(0, 0, 25.5), 10 * U, Color("#9B4DFF"))
-	gem(p, p3(0, 44, 21.5), 3 * U, Color("#D9A8FF"), "gem", Vector3(-0.4, 0, 0), 6)
 
 
 func _leaf_poly() -> PackedVector2Array:
@@ -500,286 +537,5 @@ func _leaf_poly() -> PackedVector2Array:
 	return pts
 
 
-func _t_emerald(p: Node3D) -> void:
-	var gold := Color("#FFCF5A")
-	part(p, lathe_u([Vector2(0, 50), Vector2(20, 50), Vector2(22, 47), Vector2(20, 44), Vector2(8, 38), Vector2(0, 38)], 24), "metal", gold.darkened(0.06))
-	part(p, lathe_u([Vector2(4, 38.5), Vector2(4, 30), Vector2(7, 26), Vector2(4, 22), Vector2(5, 10), Vector2(0, 10)], 14), "metal", gold)
-	part(p, lathe_u([Vector2(6, 11), Vector2(15, 8), Vector2(27, 2), Vector2(33, -6), Vector2(34, -10), Vector2(31.5, -9), Vector2(24, -2), Vector2(0, 2)], 24), "metal", gold)
-	# зелёная эмалевая полоса с кабошонами
-	part(p, lathe_u([Vector2(27.4, 2.4), Vector2(31.2, -2.0), Vector2(32.6, -5.0), Vector2(0.0, -5.0)], 32), "enamel", Color("#169E62"), Vector3(0, 0.0015, 0), Vector3.ZERO, Vector3(1.02, 1, 1.02))
-	for i in 5:
-		var b := (i - 2) * 0.55
-		gem(p, p3(0, -1.5) + Vector3(sin(b), 0, cos(b)) * 31.8 * U, 3.0 * U, Color("#5CF0A8"), "gem", Vector3(0, b, 0), 6)
-	# листья, обвивающие ножку
-	var lp := _leaf_poly()
-	for i in 4:
-		var a := i * TAU / 4.0 + 0.4
-		var lf := node(p, p3(0, 24 + (i % 2) * 6))
-		lf.rotation = Vector3(0, a, 0)
-		flat(lf, lp, 2.0, "enamel", Color("#3DBA6A") if i % 2 == 0 else Color("#2FA35C"), Vector3(2 * U, 0, 0), Vector3(0, 0, 0.7), "leaf")
-	# изумруд над чашей: медленно поворачивается, листья вокруг
-	var e := node(p, p3(0, -27))
-	_anim(e, "spin", {"spd": 0.6})
-	var em := lathe([Vector2(0, -0.5), Vector2(0.62, -0.32), Vector2(1.0, -0.12), Vector2(1.0, 0.12), Vector2(0.62, 0.32), Vector2(0, 0.5)], 8)
-	part(e, _cache_mesh("emerald", em), "gem", Color("#1FCB7E"), Vector3.ZERO, Vector3(0, PI / 8.0, 0), Vector3(12 * U, 34 * U, 8 * U))
-	for i in 2:
-		flat(p, lp, 2.0, "enamel", Color("#3DBA6A"), p3(-1 + i * 2, -10, 2), Vector3(0, 0, (PI * 0.62) if i == 0 else (PI * 0.38)), "leaf")
-
-
-func _cache_mesh(key: String, m: Mesh) -> Mesh:
-	if _tm.has(["cm", key]):
-		return _tm[["cm", key]]
-	_tm[["cm", key]] = m
-	return m
-
-
-func _flame_poly(w: float, h: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in 13:
-		var a := PI * i / 12.0
-		pts.append(Vector2(cos(a) * w, sin(a) * w * 0.9))
-	pts.append(Vector2(-w * 0.92, -h * 0.28))
-	pts.append(Vector2(-w * 0.45, -h * 0.62))
-	pts.append(Vector2(0, -h))
-	pts.append(Vector2(w * 0.5, -h * 0.58))
-	pts.append(Vector2(w * 0.95, -h * 0.24))
-	pts.reverse()
-	return pts
-
-
-func _t_flame(p: Node3D) -> void:
-	var cu := Color("#E8834A")
-	part(p, lathe_u([Vector2(0, 50), Vector2(22, 50), Vector2(22, 46), Vector2(18, 44), Vector2(18, 41), Vector2(10, 37), Vector2(0, 37)], 24), "metal", cu.darkened(0.1))
-	part(p, lathe_u([Vector2(5, 37.5), Vector2(5, 34), Vector2(8, 31), Vector2(4, 28), Vector2(5, 17), Vector2(0, 17)], 14), "metal", cu)
-	part(p, lathe_u([Vector2(5, 18), Vector2(7, 12), Vector2(13, 4), Vector2(19, -8), Vector2(22, -16), Vector2(19.5, -15), Vector2(16, -6), Vector2(0, -2)], 22), "metal", cu)
-	handle(p, [Vector2(-17, -10), Vector2(-27, -14), Vector2(-31, -6), Vector2(-26, 2), Vector2(-18, 6), Vector2(-13, 10)], 2.6, cu)
-	handle(p, [Vector2(17, -10), Vector2(27, -14), Vector2(31, -6), Vector2(26, 2), Vector2(18, 6), Vector2(13, 10)], 2.6, cu)
-	gem(p, p3(0, 0, 15), 6.5 * U, Color("#FF4A2A"), "gem", Vector3.ZERO, 6)
-	# самоцвет-огонёк: три слоя пламени крест-накрест, колышется
-	var f := node(p, p3(0, -14))
-	_anim(f, "flame", {"p": 0.3})
-	for r in [0.0, PI / 3.0, -PI / 3.0]:
-		part(f, _flame_mesh("f1", 15, 40), "glow_soft", Color("#FF4A1A"), Vector3.ZERO, Vector3(0, r, 0))
-	for r in [0.0, PI / 2.0]:
-		part(f, _flame_mesh("f2", 10, 29), "glow_soft", Color("#FF9A2A"), Vector3(0, 0.002, 0.0), Vector3(0, r, 0))
-	part(f, _flame_mesh("f3", 5.5, 17), "glow", Color("#FFE27A"), Vector3(0, 0.004, 0.006))
-	if not _ghost and high_fx:
-		halo(p, p3(0, -26, 2), 0.3, Color(1.0, 0.5, 0.2, 0.5))
-
-
-var high_fx := true
-
-
-func _flame_mesh(key: String, w: float, h: float) -> ArrayMesh:
-	var k := ["fl", key]
-	if _tm.has(k):
-		return _tm[k]
-	var poly := _flame_poly(w, h)
-	var pts := PackedVector2Array()
-	for q in poly:
-		pts.append(Vector2(q.x * U, -q.y * U))
-	var m := extrude(pts, 2.5 * U)
-	_tm[k] = m
-	return m
-
-
-func _t_frost(p: Node3D) -> void:
-	var ice := Color(0.55, 0.85, 1.0, 0.62)
-	part(p, lathe_u([Vector2(0, 50), Vector2(20, 50), Vector2(22, 48), Vector2(20, 45), Vector2(5, 40), Vector2(0, 40)], 24), "glass", ice)
-	part(p, lathe_u([Vector2(2.5, 40.5), Vector2(2.5, 33), Vector2(6, 30), Vector2(6, 25), Vector2(2.5, 22), Vector2(3, 13), Vector2(0, 13)], 14), "glass", ice)
-	part(p, lathe_u([Vector2(3, 14), Vector2(6, 10), Vector2(15, 5), Vector2(22, -4), Vector2(25, -16), Vector2(24, -26), Vector2(22.5, -26), Vector2(23, -16), Vector2(0, 8)], 22), "glass", ice)
-	# снежинка внутри — светится
-	var sf := node(p, p3(0, -9, 0))
-	_anim(sf, "spin", {"spd": 0.5, "axis": Vector3(0, 0, 1)})
-	for i in 3:
-		part(sf, box(Vector3(17 * U, 1.6 * U, 1.6 * U)), "glow", Color("#E8FCFF"), Vector3.ZERO, Vector3(0, 0, i * PI / 3.0))
-	part(sf, sphere(2.2 * U, 8), "glow", Color("#FFFFFF"))
-	# иней: кристаллики на кромке и у основания
-	for i in 10:
-		var a := TAU * i / 10.0
-		crystal3(p, p3(0, -25) + Vector3(cos(a) * 23.5 * U, 0, sin(a) * 23.5 * U), (6 + 3 * hash1(i, 3)) * U, 1.6 * U, Vector3(0.5 * sin(a), 0, -0.5 * cos(a)), Color("#F2FDFF"))
-	crystal3(p, p3(-14, 47, 6), 13 * U, 3 * U, Vector3(0.2, 0, 0.5), Color("#9FE8FF"))
-	crystal3(p, p3(14, 47, 6), 11 * U, 3 * U, Vector3(0.2, 0, -0.55), Color("#C9F6FF"))
-	crystal3(p, p3(-7, 47, 12), 8 * U, 2.5 * U, Vector3(0.5, 0, 0.15), Color("#E6FCFF"))
-	crystal3(p, p3(6, 47, -13), 9 * U, 2.5 * U, Vector3(-0.4, 0, -0.2), Color("#BDF4FF"))
-
-
-func _heart_poly(w: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	var s := w / 32.0
-	for i in 28:
-		var a := TAU * i / 28.0
-		pts.append(Vector2(16.0 * pow(sin(a), 3), -(13.0 * cos(a) - 5.0 * cos(2 * a) - 2.0 * cos(3 * a) - cos(4 * a))) * s)
-	return pts
-
-
-func _t_heart(p: Node3D) -> void:
-	var gold := Color("#FFC94A")
-	part(p, lathe_u([Vector2(0, 50), Vector2(24, 50), Vector2(24, 46), Vector2(22, 42), Vector2(9, 36), Vector2(0, 36)], 24), "metal", gold.darkened(0.08))
-	part(p, lathe_u([Vector2(5, 36.5), Vector2(5, 30), Vector2(9, 26), Vector2(5, 22), Vector2(6, 8), Vector2(0, 8)], 14), "metal", gold)
-	# лапки держат сердце
-	for sx in [-1.0, 1.0]:
-		handle(p, [Vector2(0, 9), Vector2(sx * 7, 5), Vector2(sx * 11, -1), Vector2(sx * 12, -5)], 2.0, gold, 3.0)
-		handle(p, [Vector2(0, 9), Vector2(sx * 7, 5), Vector2(sx * 11, -1), Vector2(sx * 12, -5)], 2.0, gold, -3.0)
-	gem(p, p3(0, 30, 6.5), 3.5 * U, Color("#FF4D6D"), "gem", Vector3.ZERO, 6)
-	var h := node(p, p3(0, -12))
-	_anim(h, "pulse", {"amp": 0.07, "spd": 3.2})
-	beveled(h, _heart_poly(50), 20, 0.55, "gem", Color("#E8264E"), Vector3.ZERO, "heart")
-	if not _ghost and high_fx:
-		halo(p, p3(0, -14, 2), 0.32, Color(1.0, 0.3, 0.45, 0.45))
-
-
-func _t_wave(p: Node3D) -> void:
-	var silver := Color("#BCCDF2")
-	var blue := Color("#2F5BE0")
-	part(p, lathe_u([Vector2(0, 50), Vector2(22, 50), Vector2(23, 46), Vector2(22, 42), Vector2(8, 36), Vector2(0, 36)], 24), "metal", silver.darkened(0.1))
-	part(p, lathe_u([Vector2(5, 36.5), Vector2(5, 33), Vector2(8, 30), Vector2(4, 27), Vector2(6, 14), Vector2(0, 14)], 14), "metal", silver)
-	part(p, lathe_u([Vector2(6, 15), Vector2(13, 11), Vector2(20, 4), Vector2(24, -6), Vector2(25, -14), Vector2(23, -14), Vector2(22, -6), Vector2(0, -2)], 22), "enamel", blue)
-	part(p, torus(24 * U, 26.4 * U, 22), "metal", silver, p3(0, -14))
-	part(p, torus(21 * U, 23 * U, 24), "metal", silver, p3(0, 3))
-	handle(p, arc2(Vector2(-24, -4), 9, 11, -PI * 0.55, -PI * 1.45), 2.4, silver)
-	handle(p, arc2(Vector2(24, -4), 9, 11, -PI * 0.45, PI * 0.45), 2.4, silver)
-	gem(p, p3(0, -4, 23), 7 * U, Color("#2E5BFF"))
-	# гребень волны над чашей, покачивается
-	var w := node(p, p3(0, -12))
-	_anim(w, "wiggle", {"axis": Vector3(0, 0, 1), "amp": 0.06, "spd": 1.4})
-	var crest := PackedVector2Array([Vector2(-24, -2), Vector2(-20, -14), Vector2(-10, -26), Vector2(4, -32), Vector2(16, -28),
-		Vector2(21, -19), Vector2(16, -14), Vector2(10, -20), Vector2(2, -20), Vector2(-4, -12), Vector2(2, -2)])
-	crest.reverse()
-	flat(w, crest, 9, "gem_s", Color("#3F7DFF"), Vector3.ZERO, Vector3.ZERO, "crest")
-	for i in 6:
-		var u := i / 5.0
-		var fy := -30.0 + 40.0 * (u - 0.5) * (u - 0.5)
-		part(w, sphere(1.0, 10), "gem_s", Color("#F4FBFF"), Vector3((-12 + u * 30) * U, -fy * U, 0), Vector3.ZERO, Vector3.ONE * (5.2 - u * 1.4) * U)
-
-
-func _t_amber(p: Node3D) -> void:
-	var gold := Color("#FFC94A")
-	part(p, lathe_u([Vector2(0, 50), Vector2(16, 50), Vector2(17, 47), Vector2(14, 44), Vector2(0, 44)], 20), "metal", gold.darkened(0.1))
-	part(p, lathe_u([Vector2(4, 44.5), Vector2(6, 40), Vector2(3, 36), Vector2(3, 20), Vector2(0, 20)], 12), "metal", gold)
-	for i in 3:
-		var a := TAU * i / 3.0 + PI / 2.0
-		var lg := node(p)
-		lg.rotation.y = a
-		handle(lg, [Vector2(4, 22), Vector2(14, 32), Vector2(20, 44), Vector2(23, 49)], 1.8, gold)
-	# капля янтаря: тёплая сердцевина и прозрачная оболочка, между ними — застывший жучок и искра
-	var dc := p3(0, 2)
-	var prof_ := []
-	for i in 17:
-		var a := lerpf(-PI / 2.0, PI / 2.0, i / 16.0)
-		var y := sin(a)
-		var r := cos(a)
-		if y > 0.0:
-			r *= 1.0 - 0.8 * pow(y, 1.3)
-		prof_.append(Vector2(r * 21 * U, (y * 44 if y > 0.0 else y * 21) * U))
-	prof_[16] = Vector2(0, 44 * U)
-	var drop := _cache_mesh("drop", lathe(prof_, 28))
-	part(p, drop, "gem_s", Color("#C8540A"), dc, Vector3.ZERO, Vector3(0.8, 0.86, 0.8))
-	part(p, drop, "glass", Color(1.0, 0.55, 0.12, 0.45), dc)
-	var bug := node(p, dc + Vector3(1.5, 3, 16.5) * U)
-	bug.rotation = Vector3(0.3, 0, 0.45)
-	part(bug, sphere(1.0, 12), "enamel", Color("#4A2006"), Vector3.ZERO, Vector3.ZERO, Vector3(4.0, 5.5, 2.0) * U)
-	part(bug, sphere(1.0, 8), "enamel", Color("#4A2006"), Vector3(0, 6.2, 0) * U, Vector3.ZERO, Vector3(2.4, 2.4, 1.6) * U)
-	for sy in [-2.0, 1.0, 4.0]:
-		for sx in [-1.0, 1.0]:
-			part(bug, box(Vector3(4.5 * U, 0.7 * U, 0.7 * U)), "enamel", Color("#4A2006"), Vector3(sx * 5.0, sy, 0) * U, Vector3(0, 0, sx * 0.4))
-	var sp := node(p, dc + Vector3(-6, 10, 15) * U)
-	_anim(sp, "pulse", {"amp": 0.35, "spd": 4.0})
-	part(sp, sphere(2.4 * U, 8), "glow", Color("#FFF3B0"))
-	# оправа: пояс и колпачок на кончике
-	part(p, torus(20.5 * U, 23 * U, 22), "metal", gold, dc + Vector3(0, -1, 0) * U)
-	part(p, _cache_mesh("amber_cap", lathe([Vector2(0, 0), Vector2(5 * U, 1 * U), Vector2(3 * U, 7 * U), Vector2(0, 9 * U)], 12)), "metal", gold, dc + Vector3(0, 37, 0) * U)
-	part(p, sphere(2.6 * U, 10), "metal", gold, dc + Vector3(0, 47, 0) * U)
-	gem(p, dc + Vector3(0, -1, 22.5) * U, 3 * U, Color("#FF8A2A"), "gem", Vector3.ZERO, 6)
-	if not _ghost and high_fx:
-		halo(p, dc + Vector3(0, 8, 4) * U, 0.3, Color(1.0, 0.65, 0.2, 0.45))
-
-
-func _crescent() -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in 21:
-		var a := lerpf(0.9, TAU - 0.9, i / 20.0)
-		pts.append(Vector2(cos(a), sin(a)) * 15.0)
-	var e := atan2(15.0 * sin(0.9), 15.0 * cos(0.9) - 6.0)
-	var r1 := Vector2(15.0 * cos(0.9) - 6.0, 15.0 * sin(0.9)).length()
-	for i in range(1, 20):
-		var a := lerpf(-e, -(TAU - e), i / 20.0)
-		pts.append(Vector2(6, 0) + Vector2(cos(a), sin(a)) * r1)
-	pts.reverse()
-	return pts
-
-
-func _t_moon(p: Node3D) -> void:
-	var silver := Color("#BFCBEA")
-	part(p, lathe_u([Vector2(0, 50), Vector2(18, 50), Vector2(19, 47), Vector2(18, 44), Vector2(7, 38), Vector2(0, 38)], 24), "metal", silver.darkened(0.1))
-	part(p, lathe_u([Vector2(3.5, 38.5), Vector2(3.5, 35), Vector2(6, 32), Vector2(3, 29), Vector2(4, 15), Vector2(0, 15)], 14), "metal", silver)
-	part(p, lathe_u([Vector2(4, 16), Vector2(8, 12), Vector2(14, 4), Vector2(17, -6), Vector2(17, -14), Vector2(15.3, -14), Vector2(15.3, -6), Vector2(0, 0)], 22), "metal", silver)
-	handle(p, arc2(Vector2(-17, -2), 6, 9, -PI * 0.5, -PI * 1.5), 2.0, silver)
-	handle(p, arc2(Vector2(17, -2), 6, 9, -PI * 0.5, PI * 0.5), 2.0, silver)
-	part(p, sphere(4.2 * U, 14), "enamel", Color("#FFFFFF"), p3(0, 0, 15.5))
-	part(p, cyl(1.2 * U, 1.2 * U, 8 * U, 6), "metal", silver, p3(0, -17))
-	# полумесяц покачивается, вокруг звёздочки
-	var mo := node(p, p3(2, -33))
-	_anim(mo, "wiggle", {"axis": Vector3(0, 0, 1), "amp": 0.12, "spd": 0.9})
-	flat(mo, _crescent(), 6, "glow", Color("#FFF2B8"), Vector3.ZERO, Vector3.ZERO, "crescent")
-	var stp := star_poly(4.5, 2.0)
-	var spts := PackedVector2Array()
-	for q in stp:
-		spts.append(q)
-	for i in 3:
-		var sp: Vector3 = [p3(-20, -40, 2), p3(19, -44, -2), p3(22, -24, 3)][i] - p3(2, -33)
-		flat(mo, spts, 2, "glow", Color("#FFF7D0"), sp, Vector3(0, 0, i * 0.4), "mstar")
-	if not _ghost and high_fx:
-		halo(p, p3(2, -33, 2), 0.26, Color(1.0, 0.95, 0.7, 0.4))
-
-
-func _t_fireflies(p: Node3D) -> void:
-	var gold := Color("#FFC94A")
-	part(p, lathe_u([Vector2(0, 50), Vector2(21, 50), Vector2(22, 47), Vector2(21, 43), Vector2(9, 38), Vector2(0, 38)], 24), "metal", gold.darkened(0.08))
-	part(p, lathe_u([Vector2(5, 38.5), Vector2(5, 32), Vector2(10, 28), Vector2(14, 25), Vector2(0, 25)], 20), "metal", gold)
-	handle(p, arc2(Vector2(-22, -6), 8, 12, -PI * 0.55, -PI * 1.45), 2.6, gold)
-	handle(p, arc2(Vector2(22, -6), 8, 12, -PI * 0.45, PI * 0.45), 2.6, gold)
-	# светлячки внутри банки (летают)
-	if not _ghost:
-		var sw := node(p, p3(0, -2))
-		_anim(sw, "spin", {"spd": 0.7})
-		var sw2 := node(sw)
-		_anim(sw2, "bob", {"amp": 3.0 * U, "spd": 1.7})
-		for i in 6:
-			var a := TAU * i / 6.0
-			var rr := (5.0 + 8.0 * hash1(i, 9)) * U
-			part(sw2, sphere((2.4 + 0.9 * hash1(i, 5)) * U, 8), "glow", Color("#E6FF6A"), Vector3(cos(a) * rr, (i % 3 - 1) * 9.0 * U, sin(a) * rr))
-		# мягкий зелёный свет внутри банки
-		part(p, sphere(11 * U, 12), "glow_soft", Color("#4F8A1E"), p3(0, -2), Vector3.ZERO, Vector3(1, 1.3, 1))
-	part(p, lathe_u([Vector2(17, 25), Vector2(21, 20), Vector2(23, 10), Vector2(22, -16), Vector2(16, -22), Vector2(14, -26), Vector2(13, -26), Vector2(0, -26)], 22), "glass", Color(0.45, 0.85, 0.55, 0.16))
-	part(p, lathe_u([Vector2(0, -25), Vector2(16, -26), Vector2(17, -29), Vector2(16, -32), Vector2(7, -34), Vector2(5, -38), Vector2(0, -38)], 24), "metal", gold)
-	flat(p, _leaf_poly(), 2.0, "enamel", Color("#5BC27E"), p3(2, -37, 0), Vector3(0, -0.3, 0.5), "leaf")
-	gem(p, p3(0, 44, 21), 3 * U, Color("#C6F04A"), "gem", Vector3(-0.4, 0, 0), 6)
-	if not _ghost and high_fx:
-		halo(p, p3(0, -2, 4), 0.32, Color(0.85, 1.0, 0.35, 0.45))
-
-
-func _t_crown(p: Node3D) -> void:
-	var gold := Color("#FFC94A")
-	# бархатная подушка с кисточками
-	part(p, sphere(1.0, 24), "velvet", Color("#9A2488"), p3(0, 38), Vector3.ZERO, Vector3(40, 12, 30) * U)
-	for i in 4:
-		var c := Vector3([-1, 1, 1, -1][i] * 34, 0, [-1, -1, 1, 1][i] * 24) * U + p3(0, 38)
-		part(p, sphere(3 * U, 8), "metal", gold, c)
-		part(p, cyl(1.0 * U, 3.0 * U, 8 * U, 8), "metal", gold.darkened(0.1), c + Vector3(0, -5, 0) * U)
-	# корона: обруч и восемь зубцов с самоцветами; медленно поворачивается
-	var cr := node(p, p3(0, 26))
-	_anim(cr, "spin", {"spd": 0.22})
-	part(cr, lathe_u([Vector2(24, 50), Vector2(25, 47), Vector2(25, 38), Vector2(26, 36), Vector2(23.5, 36), Vector2(23, 48)], 24), "metal", gold)
-	var tooth := PackedVector2Array([Vector2(-7, 0), Vector2(7, 0), Vector2(3, -14), Vector2(0, -22), Vector2(-3, -14)])
-	for i in 8:
-		var b := i * TAU / 8.0
-		var t := node(cr, Vector3(sin(b) * 24.6 * U, 13.5 * U, cos(b) * 24.6 * U))
-		t.rotation = Vector3(-0.1, b, 0)
-		flat(t, tooth, 3, "metal", gold, Vector3.ZERO, Vector3.ZERO, "tooth")
-		gem(t, Vector3(0, 21.5 * U, 1.2 * U), 3.4 * U, Color("#FF8AD8"), "rainbow")
-	for i in 8:
-		var b := (i + 0.5) * TAU / 8.0
-		gem(cr, Vector3(sin(b) * 25.8 * U, 7 * U, cos(b) * 25.8 * U), 3.4 * U, Color("#FF8AD8"), "rainbow", Vector3(0, b, 0))
-	if not _ghost and high_fx:
-		halo(p, p3(0, 14, 2), 0.34, Color(1.0, 0.6, 0.9, 0.4))
+const Chapters := preload("res://scripts/chapters.gd")
+const Trophies2D := preload("res://scripts/trophies.gd")

@@ -1,6 +1,11 @@
 extends "res://scripts/home3d/trophy_art3d.gd"
-## Полка славы в 3D-доме (Cascado 0.14): 10 мест (2 ряда по 5: залы 1–5 сверху, 6–10 снизу).
-## Полученный кубок стоит на подставке, у непройденного зала — полупрозрачный силуэт и номер.
+## Полка славы в 3D-доме (Cascado 0.14; 0.22 — короны глав): 10 мест (2 ряда по 5: сверху 1–5, снизу 6–10).
+## 0.22: на каждом месте — КОРОНА главы (scripts/chapters.gd): самоцветы пройденных залов вставлены в её
+## 10 гнёзд, видно, сколько ещё осталось. У главы без самоцветов — полупрозрачный силуэт короны и номер
+## главы на табличке, у главы, уровней которой ещё нет, — «Скоро». Мест 10: на полке последние 10 начатых
+## глав (Chapters.shelf_first), все главы — в «Зале славы» (scripts/trophy_ui.gd). Новый самоцвет при
+## возвращении домой «вскакивает» в своё гнездо с блеском. Ветерану (прошёл больше 100 уровней до 0.22)
+## под полкой висит медаль «Ветеран» с числом пройденных уровней.
 ## У каждого дома своя полка:
 ##   owl     — резная деревянная полка-корень на стене дупла: две изогнутые доски по стене, корни-кронштейны,
 ##             мох, светящиеся грибочки, сверху — арка из корня с листиками;
@@ -12,22 +17,27 @@ extends "res://scripts/home3d/trophy_art3d.gd"
 
 ## Описание полки (задаёт комната, room.gd shelf_def):
 ##   style; rows — [[высота, радиус стены], ...] (радиус 0 — прямая полка); room_r — расстояние до центра комнаты
-##   (для изогнутой); spacing — шаг мест; scale — масштаб кубков; depth — глубина полки
+##   (для изогнутой); spacing — шаг мест; scale — масштаб корон; depth — глубина полки
 var def := {}
 var style := "owl"
+## 0.22: полученные самоцветы (сквозные номера залов, scripts/chapters.gd)
 var done: Array = []
-## Скрытые (ещё не «появившиеся») кубки — вместо них силуэт, пока не начнётся показ
+## Скрытые (ещё не «появившиеся») самоцветы — гнездо пустое, пока не начнётся показ
 var hidden: Array = []
-## Кубок, который крутится на подставке (камера подлетела к нему); 0 — нет
+## Место, где корона покачивается на подставке (камера смотрит на неё); 0 — нет
 var spin_hall := 0
 var high := true
-## Показ появления: зал -> время начала (с)
+## Показ появления: самоцвет -> время начала (с)
 var appear := {}
 var k := 1.0
 var slots := []
 var content: Node3D
 var frame_n: Node3D
 var labels := {}
+## 0.22: первая глава на полке (место 1) и медаль ветерана (сколько уровней; 0 — нет)
+var first_ch := 1
+var veteran := 0
+var medal: Node3D
 var _t := 0.0
 var _fx := []
 var built := false
@@ -47,7 +57,7 @@ func build() -> void:
 	fill()
 
 
-## 0.19: полка без кубков (постройка дома по шагам, scripts/home3d/home_loader.gd); кубки — fill()
+## 0.19: полка без корон (постройка дома по шагам, scripts/home3d/home_loader.gd); короны — fill()
 func build_frame() -> void:
 	_layout()
 	frame_n = node(self)
@@ -72,14 +82,14 @@ func fill() -> void:
 	built = true
 
 
-## Места: {pos: основание кубка (локально), yaw, row}
+## Места: {pos: основание короны (локально), yaw, row}
 func _layout() -> void:
 	slots = []
 	var rows: Array = def.get("rows", [[1.2, 0.0], [1.7, 0.0]])
 	var sp: float = def.get("spacing", 0.36)
 	var depth: float = def.get("depth", 0.3)
 	var room_r: float = def.get("room_r", 0.0)
-	# верхний ряд (залы 1–5) — тот, что выше
+	# верхний ряд (места 1–5) — тот, что выше
 	var top := 1 if float(rows[1][0]) > float(rows[0][0]) else 0
 	for n in range(1, 11):
 		var row := top if n <= 5 else 1 - top
@@ -103,6 +113,14 @@ func set_done(dn: Array, hid: Array) -> void:
 		_fill()
 
 
+func set_veteran(n: int) -> void:
+	if n == veteran:
+		return
+	veteran = n
+	if built:
+		_fill()
+
+
 func set_high(hq: bool) -> void:
 	if hq == high:
 		return
@@ -120,26 +138,56 @@ func set_spin(n: int) -> void:
 		_fill()
 
 
-## Показать появление кубков (с блеском): они перестают быть скрытыми
-func reveal(halls: Array) -> void:
-	for i in halls.size():
-		appear[halls[i]] = _t + 0.35 + i * 0.45
-		hidden.erase(halls[i])
+## Показать появление самоцветов (с блеском): они перестают быть скрытыми
+func reveal(gems: Array) -> void:
+	for i in gems.size():
+		appear[gems[i]] = _t + 0.35 + i * 0.45
+		hidden.erase(gems[i])
 	if built:
 		_fill()
 
 
+## Глава на месте n (1..10)
+func chapter_at(n: int) -> int:
+	return first_ch + clampi(n, 1, 10) - 1
+
+
+## Место главы ch на полке (1..10) или 0 — её нет на полке (она в «Зале славы»)
+func slot_of_chapter(ch: int) -> int:
+	var n := ch - first_ch + 1
+	return n if n >= 1 and n <= 10 else 0
+
+
+## Сколько самоцветов видно в короне главы ch (полученные и уже показанные или появляющиеся)
+func visible_gems(ch: int) -> int:
+	var n := 0
+	for kk in range(1, 11):
+		var gh := Chapters.gem_id(ch, kk)
+		if done.has(gh) and (not hidden.has(gh) or appear.has(gh)):
+			n = kk
+	return n
+
+
+## На месте n — настоящая корона (в ней есть хотя бы один самоцвет), а не силуэт
 func has_trophy(n: int) -> bool:
-	return done.has(n) and not hidden.has(n)
+	return visible_gems(chapter_at(n)) > 0
 
 
-# ---------- Наполнение: кубки, силуэты, таблички ----------
+# ---------- Наполнение: короны, силуэты, таблички ----------
+
+func _first_chapter() -> int:
+	var top := 0
+	for gh in done:
+		top = maxi(top, int(gh))
+	var started := (top + 9) / 10
+	return maxi(1, started + 1 - 10)
+
 
 func _fill() -> void:
 	if content != null:
 		remove_child(content)
 		content.queue_free()
-	# анимации рамки (грибочки и т. п.) остаются; анимации кубков — заново
+	# анимации рамки (грибочки и т. п.) остаются; анимации корон — заново
 	var keep := []
 	for a in anims:
 		if is_instance_valid(a.n) and frame_n.is_ancestor_of(a.n):
@@ -147,9 +195,12 @@ func _fill() -> void:
 	anims = keep
 	moving = []
 	labels = {}
+	medal = null
+	first_ch = _first_chapter()
 	content = node(self)
 	content.name = "trophies"
 	for n in range(1, 11):
+		var ch := chapter_at(n)
 		var s: Dictionary = slots[n - 1]
 		var sn := node(content, s.pos, s.yaw)
 		sn.name = "slot_%d" % n
@@ -158,16 +209,19 @@ func _fill() -> void:
 		tn.scale = Vector3.ONE * k
 		tn.name = "trophy_%d" % n
 		if has_trophy(n):
-			trophy(tn, n)
+			var app := []
+			for kk in range(1, 11):
+				if appear.has(Chapters.gem_id(ch, kk)):
+					app.append(kk)
+			crown(tn, ch, visible_gems(ch), false, Color(1, 1, 1), app)
 			if n == spin_hall:
 				anim(tn, "wiggle", {"amp": 0.55, "spd": 0.7})
 				moving.append(tn)
-			if appear.has(n):
-				moving.append(tn)
-				tn.scale = Vector3.ONE * 0.001
 		else:
-			trophy(tn, n, true, _ghost_tint(n))
+			crown(tn, ch, 0, true, _ghost_tint(n))
 		_plaque(sn, n)
+	if veteran > 0:
+		_medal()
 	merge_static(content, moving)
 	# у каждой движущейся детали — свои неподвижные части тоже склеены
 	for mv in moving:
@@ -177,10 +231,10 @@ func _fill() -> void:
 
 
 func _ghost_tint(n: int) -> Color:
-	return Color(0.75, 0.78, 1.0)
+	return Color(0.75, 0.78, 1.0) if Chapters.is_available(chapter_at(n)) else Color(0.6, 0.62, 0.8)
 
 
-## Подставка под кубок (своя у каждого дома)
+## Подставка под корону (своя у каждого дома)
 func _stand(sn: Node3D, n: int) -> void:
 	var have := has_trophy(n)
 	match style:
@@ -194,16 +248,28 @@ func _stand(sn: Node3D, n: int) -> void:
 			part(sn, cyl(0.072 * k, 0.08 * k, 0.03, 16), "velvet", Color("#5E2A7A") if have else Color("#3A2650"), Vector3(0, 0.015, 0))
 
 
-## Табличка: золотая (кубок есть) — название зала; у силуэта — номер зала
+## Текст таблички места n: корона есть — название главы; силуэт — номер главы; уровней ещё нет — «Скоро»
+func plaque_text(n: int) -> String:
+	var ch := chapter_at(n)
+	if has_trophy(n):
+		return Chapters.chapter_name(ch)
+	if not Chapters.is_available(ch):
+		return I18n.t("chapter_soon_short")
+	return str(ch)
+
+
+## Табличка: золотая (корона есть) — название главы; у силуэта — номер главы или «Скоро»
 func _plaque(sn: Node3D, n: int) -> void:
 	var have := has_trophy(n)
 	var fz: float = def.get("plaque_z", 0.12)
 	var py: float = def.get("plaque_y", -0.03)
 	part(sn, box(Vector3(0.15, 0.04, 0.008)), "metal" if have else "enamel", Color("#E8B84A") if have else Color("#8A7AA0"), Vector3(0, py, fz))
 	var l := Label3D.new()
-	l.text = Meta.hall_name(n - 1) if have else str(n)
-	l.font_size = 34 if have else 60
-	l.pixel_size = 0.00042 if have else 0.0005
+	var txt := plaque_text(n)
+	var big := txt.length() <= 3
+	l.text = txt
+	l.font_size = 60 if big else 34
+	l.pixel_size = 0.0005 if big else 0.00042
 	l.outline_size = 0
 	l.modulate = Color("#3A2208") if have else Color("#F2ECFF")
 	l.width = 330.0
@@ -218,15 +284,45 @@ func _plaque(sn: Node3D, n: int) -> void:
 	labels[n] = l
 
 
+## 0.22: медаль «Ветеран» на ленте — висит под табличкой средней короны нижнего ряда, под ней число уровней
+func _medal() -> void:
+	var s: Dictionary = slots[7]
+	var fz: float = def.get("plaque_z", 0.12)
+	var py: float = def.get("plaque_y", -0.03)
+	medal = node(content, s.pos, s.yaw)
+	medal.name = "veteran"
+	var c := Vector3(0, py - 0.085, fz + 0.012)
+	for sx in [-1.0, 1.0]:
+		part(medal, box(Vector3(0.022, 0.05, 0.004)), "enamel", Color("#C0392B") if sx < 0.0 else Color("#2E86DE"), c + Vector3(sx * 0.013, 0.04, -0.004), Vector3(0, 0, sx * 0.35))
+	part(medal, cyl(0.034, 0.034, 0.008, 20), "metal", Color("#FFC94A"), c, Vector3(PI / 2.0, 0, 0))
+	part(medal, extrude(star_poly(0.022, 0.01), 0.006), "metal", Color("#FFE38A"), c + Vector3(0, 0, 0.004))
+	var l := Label3D.new()
+	l.text = I18n.t("veteran_badge_short") % veteran
+	l.font_size = 40
+	l.pixel_size = 0.00045
+	l.outline_size = 8
+	l.outline_modulate = Color("#1E1236")
+	l.modulate = Color("#FFE9A8")
+	l.width = 420.0
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	l.position = c + Vector3(0, -0.052, 0.006)
+	l.visibility_range_end = 3.2
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	medal.add_child(l)
+	labels["veteran"] = l
+
+
 # ---------- Где что (для камеры и касаний) ----------
 
-## Центр кубка зала n (мир)
+## Центр короны на месте n (мир)
 func slot_center(n: int) -> Vector3:
 	var s: Dictionary = slots[clampi(n, 1, 10) - 1]
-	return to_global(s.pos + Vector3(0, TROPHY_H * k * 0.5, 0))
+	return to_global(s.pos + Vector3(0, TROPHY_H * k * 0.34, 0))
 
 
-## Откуда смотреть на кубок n (мир, горизонтально): «лицом» к кубку
+## Откуда смотреть на корону n (мир, горизонтально): «лицом» к ней
 func slot_dir(n: int) -> Vector3:
 	var s: Dictionary = slots[clampi(n, 1, 10) - 1]
 	return (global_transform.basis * Basis(Vector3.UP, s.yaw) * Vector3(0, 0, 1)).normalized()
@@ -244,29 +340,45 @@ func facing() -> Vector3:
 
 # ---------- Анимация появления ----------
 
+## Узел самоцвета gh в короне (нет — null: корона не на полке или ещё не построена)
+func gem_node(gh: int) -> Node3D:
+	if content == null:
+		return null
+	var n := slot_of_chapter(Chapters.chapter_of_hall(gh))
+	if n == 0:
+		return null
+	var kk := Chapters.hall_in_chapter(gh)
+	return content.get_node_or_null("slot_%d/trophy_%d/crown/tooth_%d/gem_%d" % [n, n, kk, kk]) as Node3D
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if content == null:
 		return
-	for n in appear.keys():
-		var tn := content.get_node_or_null("slot_%d/trophy_%d" % [n, n]) as Node3D
-		var u: float = (_t - appear[n]) / 0.9
-		if tn == null:
+	for gh in appear.keys():
+		var gn := gem_node(gh)
+		var u: float = (_t - appear[gh]) / 0.9
+		if gn == null:
+			if u >= 1.0:
+				appear.erase(gh)
 			continue
 		if u < 0.0:
-			tn.scale = Vector3.ONE * 0.001
+			gn.scale = Vector3.ONE * 0.001
 			continue
 		if u >= 1.0:
-			tn.scale = Vector3.ONE * k
-			appear.erase(n)
+			gn.scale = Vector3.ONE
+			appear.erase(gh)
 			continue
-		if not tn.has_meta("burst"):
-			tn.set_meta("burst", true)
-			_burst(tn.get_parent() as Node3D, n)
+		if not gn.has_meta("burst"):
+			gn.set_meta("burst", true)
+			var n := slot_of_chapter(Chapters.chapter_of_hall(gh))
+			var sn := content.get_node_or_null("slot_%d" % n) as Node3D
+			if sn:
+				_burst(sn, gh, sn.to_local(gn.global_position), Chapters.completes_crown(gh))
 		# пружинка: растёт с небольшим «перелётом»
-		var e := 1.0 - pow(1.0 - u, 3.0) + sin(u * PI) * 0.18
-		tn.scale = Vector3.ONE * k * maxf(0.001, e)
-		tn.rotation.y = (1.0 - u) * 2.5
+		var e := 1.0 - pow(1.0 - u, 3.0) + sin(u * PI) * 0.3
+		gn.scale = Vector3.ONE * maxf(0.001, e)
+		gn.rotation.z = (1.0 - u) * 2.5
 	for i in range(_fx.size() - 1, -1, -1):
 		var f: Dictionary = _fx[i]
 		var u: float = (_t - f.t0) / f.life
@@ -278,7 +390,7 @@ func _process(delta: float) -> void:
 			continue
 		var nd: Node3D = raw
 		if f.kind == "flash":
-			nd.scale = Vector3.ONE * (0.5 + 2.6 * sin(u * PI * 0.5))
+			nd.scale = Vector3.ONE * (0.5 + 2.6 * sin(u * PI * 0.5)) * float(f.get("size", 1.0))
 			var mi := nd as MeshInstance3D
 			(mi.material_override as StandardMaterial3D).albedo_color.a = (1.0 - u) * 0.9
 		else:
@@ -287,33 +399,34 @@ func _process(delta: float) -> void:
 			nd.rotation.z += delta * 6.0
 
 
-## Вспышка и разлетающиеся звёздочки при появлении кубка
-func _burst(sn: Node3D, n: int) -> void:
-	var c := Vector3(0, TROPHY_H * k * 0.55, 0.03)
+## Вспышка и разлетающиеся звёздочки, когда самоцвет встаёт в гнездо (корона собрана — крупнее)
+func _burst(sn: Node3D, gh: int, c: Vector3, big := false) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_texture = _halo_tex
-	m.albedo_color = Color(Trophies2D.glow_color(n).lightened(0.4), 0.9)
+	m.albedo_color = Color(Trophies2D.glow_color(gh).lightened(0.4), 0.9)
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	if _halo_tex == null:
 		halo(sn, c, 0.01, Color(1, 1, 1, 0)).queue_free()
 		m.albedo_texture = _halo_tex
-	var fl := put(sn, quad(Vector2(0.45, 0.45)), m, c)
+	var fl := put(sn, quad(Vector2(0.2, 0.2)), m, c + Vector3(0, 0, 0.01))
 	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx.append({"n": fl, "t0": _t, "life": 0.9, "kind": "flash"})
-	var star := extrude(star_poly(0.03, 0.012), 0.006)
-	for i in 8 if high else 4:
-		var a := TAU * i / (8 if high else 4) + 0.3
+	_fx.append({"n": fl, "t0": _t, "life": 1.3 if big else 0.9, "kind": "flash", "size": 2.6 if big else 1.0})
+	var star := extrude(star_poly(0.02, 0.008), 0.005)
+	var cnt := (14 if big else 8) if high else 4
+	for i in cnt:
+		var a := TAU * i / cnt + 0.3
+		var sp := 0.18 if big else 0.12
 		var st := put(sn, star, glow_mat(Color("#FFF2A8"), 2.0), c)
 		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_fx.append({"n": st, "t0": _t, "life": 0.8 + 0.2 * hash1(i, n), "kind": "star", "p0": c, "v": Vector3(cos(a) * 0.22, sin(a) * 0.2 + 0.08, 0.06)})
+		_fx.append({"n": st, "t0": _t, "life": 0.8 + 0.2 * hash1(i, gh), "kind": "star", "p0": c, "v": Vector3(cos(a) * sp, sin(a) * sp + 0.05, 0.05)})
 
 
-const Trophies2D := preload("res://scripts/trophies.gd")
 const Meta := preload("res://scripts/meta.gd")
+const I18n := preload("res://scripts/i18n.gd")
 
 
 # ---------- Полки по домам ----------

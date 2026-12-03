@@ -102,9 +102,12 @@ const LOOK_D := 1.25
 ## Глаза чуть выше середины полки: полка — посередине между подписью сверху и кнопками снизу
 const LOOK_EYE := 0.05
 const LOOK_D_MIN := 0.75
-## Полученные кубки (номера залов) и ещё не «появившиеся» (показ при возвращении домой)
+## Полученные самоцветы (0.22: сквозные номера залов; до 0.22 — кубки) и ещё не «появившиеся»
+## (показ при возвращении домой). На полке — короны глав с этими самоцветами (scripts/home3d/trophy_shelf.gd).
 var trophies_done: Array = []
 var trophies_hidden: Array = []
+## 0.22: медаль «Ветеран» на полке: сколько уровней игрок прошёл до 0.22 (0 — нет медали)
+var veteran := 0
 ## Яркость кубков в этой комнате (кубки светятся сами, без ламп)
 var trophy_light := 1.0
 
@@ -550,6 +553,7 @@ func _build_shelf() -> void:
 	shelf.rotation.y = shelf_def.yaw
 	shelf.setup(shelf_def, trophies_done, high)
 	shelf.hidden = trophies_hidden.duplicate()
+	shelf.veteran = veteran
 	add_child(shelf)
 	shelf.build_frame()  # кубки — следующим шагом (_step_shelf_fill)
 
@@ -562,7 +566,14 @@ func set_trophies(done: Array, hidden_: Array) -> void:
 		shelf.set_done(done, hidden_)
 
 
-## Показ: кубки появляются с блеском, камера подлетает к полке
+## 0.22: медаль «Ветеран» на полке (0 — нет)
+func set_veteran(n: int) -> void:
+	veteran = n
+	if shelf:
+		shelf.set_veteran(n)
+
+
+## Показ: самоцветы встают в короны с блеском, камера подлетает к полке
 func reveal_trophies(halls: Array) -> void:
 	if shelf == null:
 		return
