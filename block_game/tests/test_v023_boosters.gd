@@ -183,6 +183,12 @@ func _test_pack() -> void:
 	g.state_time = 5.0
 	g.boost_ui.update(0.1)
 	check(not g.boost_ui.shop.open, "сообщение больше не показывается")
+	g.meta.notice_boost = true
+	g.boost_ui.prelevel.open_for(15)
+	g.boost_ui.update(0.1)
+	check(not g.boost_ui.shop.open, "пока открыт экран перед уровнем, окно подарка ждёт")
+	g.boost_ui.prelevel.open = false
+	g.meta.notice_boost = false
 
 
 func _test_save() -> void:

@@ -80,6 +80,8 @@ func _calm() -> bool:
 		return false
 	if g.decor_ui and g.decor_ui.active:
 		return false
+	if g.boost_ui and g.boost_ui.prelevel.open:
+		return false
 	return true
 
 
