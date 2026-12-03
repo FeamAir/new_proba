@@ -111,7 +111,11 @@ func _step(gm, secs: float) -> void:
 func _test_chapters() -> void:
 	print("— главы: нумерация и «скоро»")
 	Chapters.content_override = -1
-	check(Chapters.content_levels() == 100 and Chapters.last_level() == 100 and Chapters.count() == 1, "сейчас готова одна глава: уровни 1–100")
+	check(Chapters.content_levels() == 200 and Chapters.last_level() == 200 and Chapters.count() == 2 and Chapters.is_available(2), "0.22: готовы две главы — уровни 1–200 (Глава 2 — scripts/levels_ch2.gd)")
+	check(Chapters.playable(101) and Chapters.playable(200) and not Chapters.playable(201) and Chapters.is_content_end(201) and not Chapters.is_content_end(200), "по умолчанию играть можно до 200-го, конец — после 200")
+	# как было, когда готова только глава 1 (уровни 1–100)
+	Chapters.content_override = 100
+	check(Chapters.content_levels() == 100 and Chapters.last_level() == 100 and Chapters.count() == 1, "готова одна глава: уровни 1–100")
 	check(Chapters.chapter_of(1) == 1 and Chapters.chapter_of(100) == 1 and Chapters.chapter_of(101) == 2 and Chapters.chapter_of(200) == 2 and Chapters.chapter_of(201) == 3, "глава 1 — уровни 1–100, глава 2 — 101–200, глава 3 — с 201")
 	check(Chapters.first_level(2) == 101 and Chapters.last_level_of(2) == 200, "границы главы 2")
 	check(Chapters.is_available(1) and not Chapters.is_available(2) and not Chapters.is_available(0), "глава 2 без уровней — «скоро»")
@@ -130,6 +134,7 @@ func _test_chapters() -> void:
 
 func _test_gems() -> void:
 	print("— самоцветы и короны")
+	Chapters.content_override = 100  # готова только глава 1
 	check(Chapters.gems_count(1) == 0 and Chapters.gems_count(10) == 0 and Chapters.gems_count(11) == 1, "самоцвет зала 1 — после 10-го уровня")
 	check(Chapters.gems_count(58) == 5 and Chapters.gems(35) == [1, 2, 3], "57 уровней — 5 самоцветов")
 	check(Chapters.gems_count(101) == 10 and Chapters.gems_count(250) == 10, "больше 10 самоцветов, чем готовых залов, не бывает")
@@ -323,31 +328,36 @@ func _test_migrate_57(gm) -> void:
 # ---------- Конец готовых уровней ----------
 
 func _test_content_end(gm) -> void:
-	print("— конец готовых уровней: «Новая глава скоро»")
+	print("— конец готовых уровней: «Новая глава скоро» (0.22: готовы главы 1–2, конец — после 200)")
 	_fresh(gm)
 	gm.meta.set_hero("owl")
+	# 0.22: игрок, пришедший к концу главы 1, продолжает главой 2 (уровень 101 — её первый уровень)
 	gm.max_level = 101
 	gm.home3d.set_quality("2d", true)
 	gm.go_home()
 	gm.play_next()
-	check(gm.state == gm.State.HOME and gm.chapter_ui.mode == "end", "«Играть» после 100-го — экран «Новая глава скоро», уровень не начинается")
-	check(gm.screens.map_last() == 100, "на карте — уровни до 100 и полоса «скоро»")
+	check(gm.state == gm.State.PLAYING and gm.level == 101 and gm.chapter_ui.mode == "", "«Играть» после 100-го — уровень 101, первый уровень Главы 2")
+	gm.go_home()
+	gm.max_level = 201
+	gm.play_next()
+	check(gm.state == gm.State.HOME and gm.chapter_ui.mode == "end", "«Играть» после 200-го — экран «Новая глава скоро», уровень не начинается")
+	check(gm.screens.map_last() == 200, "на карте — уровни до 200 и полоса «скоро»")
 	gm.chapter_ui.t = 1.0
 	gm.chapter_ui.rects["endless"] = Rect2(100, 900, 520, 100)
 	gm.chapter_ui.tap(Vector2(360, 950))
 	check(gm.chapter_ui.mode == "" and gm.mode == "endless" and gm.state == gm.State.PLAYING, "«Бесконечные глубины» с экрана «Новая глава скоро» — начинается забег")
 	gm.go_home()
-	gm.play_level(101)
-	check(gm.chapter_ui.mode == "end" and gm.state == gm.State.HOME, "уровень 101 с карты/«Дальше» — тоже «скоро», без повтора 95–100")
+	gm.play_level(201)
+	check(gm.chapter_ui.mode == "end" and gm.state == gm.State.HOME, "уровень 201 с карты/«Дальше» — тоже «скоро», без повтора 195–200")
 	gm.chapter_ui.back()
 	check(gm.chapter_ui.mode == "", "«Домой» закрывает экран")
-	gm.play_level(100)
-	check(gm.state == gm.State.PLAYING and gm.level == 100, "пройденные уровни переигрываются как раньше")
-	# глава 2 появилась в обновлении — игра продолжается с 101-го
-	Chapters.content_override = 200
+	gm.play_level(200)
+	check(gm.state == gm.State.PLAYING and gm.level == 200, "пройденные уровни переигрываются как раньше")
+	# глава 3 появилась в обновлении — игра продолжается с 201-го
+	Chapters.content_override = 300
 	gm.go_home()
 	gm.play_next()
-	check(gm.state == gm.State.PLAYING and gm.level == 101 and gm.chapter_ui.mode == "", "есть уровни главы 2 — «Играть» начинает уровень 101")
+	check(gm.state == gm.State.PLAYING and gm.level == 201 and gm.chapter_ui.mode == "", "есть уровни главы 3 — «Играть» начинает уровень 201")
 	Chapters.content_override = -1
 	gm.go_home()
 	gm.home3d.set_quality("high", true)
@@ -356,6 +366,7 @@ func _test_content_end(gm) -> void:
 func _test_win(gm) -> void:
 	print("— экран победы: «Новый самоцвет!» и «Корона собрана!»")
 	_fresh(gm)
+	Chapters.content_override = 100  # как при одной готовой главе: после 100-го — «Новая глава скоро»
 	gm.meta.set_hero("owl")
 	for case in [[10, 1, false], [20, 2, false], [100, 10, true]]:
 		gm.max_level = case[0]
@@ -380,6 +391,17 @@ func _test_win(gm) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE)
 	check(cfg.get_value("meta", "gem_dates", {}).has(10), "дата самоцвета сразу в save.cfg")
+	Chapters.content_override = -1
+	# 0.22: глава 2 готова — после 100-го «Дальше» ведёт на 101-й
+	gm.max_level = 100
+	gm.start_level(100)
+	gm._win()
+	check(gm.max_level == 101 and not Chapters.is_content_end(gm.max_level), "0.22: после 100-го — не конец, дальше Глава 2")
+	gm.screens.rects["next"] = Rect2(110, 700, 500, 120)
+	gm.state_time = 2.0
+	gm.trophy_ui.tap_win(Vector2(360, 900))
+	gm.screens.tap_end(Vector2(360, 760))
+	check(gm.state == gm.State.PLAYING and gm.level == 101, "«Дальше» после 100-го — уровень 101")
 
 
 # ---------- 3D ----------
@@ -452,7 +474,7 @@ func _test_shelf_rooms() -> void:
 			_drop(r)
 			continue
 		check(sh.has_trophy(1) and sh.visible_gems(1) == 5 and not sh.has_trophy(2), "%s: корона главы 1 с 5 самоцветами, дальше силуэты" % kind)
-		check(sh.labels[1].text == "Кристальная пещера" and sh.labels[2].text == "Скоро", "%s: таблички — «Кристальная пещера», глава 2 — «Скоро»" % kind)
+		check(sh.labels[1].text == "Кристальная пещера" and sh.labels[2].text == "2" and sh.labels[3].text == "Скоро", "%s: таблички — «Кристальная пещера», глава 2 (готова, 0.22) — номер, глава 3 — «Скоро»" % kind)
 		check(sh.gem_node(5) != null and sh.gem_node(6) == null, "%s: самоцвет 5 в гнезде, гнездо 6 пустое" % kind)
 		check(sh.medal == null, "%s: не ветеран — без медали" % kind)
 		# новый самоцвет «вскакивает» в гнездо

@@ -291,7 +291,7 @@ func _test_map(g) -> void:
 		g.screens = load("res://scripts/screens.gd").new(g)
 	var sc = g.screens
 	g.max_level = 1
-	check(sc.map_last() == 100, "на карте видны все 100 уровней (0.22: дальше — полоса «Новая глава скоро»)")
+	check(sc.map_last() == 200, "на карте видны все 200 уровней глав 1–2 (0.22: дальше — полоса «Новая глава скоро»)")
 	var order_ok := true
 	for n in range(1, 101):
 		var h := Meta.hall_index(n)
@@ -312,7 +312,7 @@ func _test_map(g) -> void:
 	g.max_level = 1
 	sc.open_map()
 	check(sc.map_scroll == 0.0, "в начале карта сверху")
-	g.max_level = 101
-	check(sc.map_last() == 100, "0.22: после последней готовой главы уровни не повторяются — карта кончается на 100")
+	g.max_level = 201
+	check(sc.map_last() == 200, "0.22: после последней готовой главы уровни не повторяются — карта кончается на 200")
 	g.max_level = 1
 	g._set_state(g.State.HOME)

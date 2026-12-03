@@ -3,7 +3,7 @@
 
 Замысел (SPEC ниже) — 10 залов по 10 уровней: цель, препятствия, приёмы раскладки. Базовая раскладка
 (ряды, дыры, кристаллы) растёт с номером зала; «настройка» (tools/ch2_tune.json: seed, par и правки полей)
-подобрана роботом tools/level_bot.gd. Запуск:  python3 block_game/tools/ch2_levels.py [tune.json]
+подобрана роботом tools/level_bot.gd; поле настройки "d" — ступень сложности (step() ниже). Запуск:  python3 block_game/tools/ch2_levels.py [tune.json]
 """
 import json, os, sys
 
@@ -25,7 +25,8 @@ HALLS = [
     ("mix", "Сердце глубин — всё вместе, финал главы"),
 ]
 
-# kind: i — вступление зала (легко, одно препятствие, отдых), r — отдых, n — обычный, f — финал зала
+# kind: i — вступление зала (легко, одно препятствие, отдых), o — первый уровень зала после финала (отдых,
+# но с препятствиями зала), r — отдых, n — обычный, f — финал зала
 # (kind, goal, поля)
 SPEC = [
     # Зал 11 (101–110): цепи
@@ -40,7 +41,7 @@ SPEC = [
     ("n", "crystals", {"chain": 4, "hang": 2, "chest": 1}),
     ("f", "crystals", {"chain": 5, "chain_s": 2, "hang": 2, "bomb": 1}),
     # Зал 12 (111–120): цепи + островки, колодцы
-    ("n", "crystals", {"chain": 3, "isl": 1}),
+    ("o", "crystals", {"chain": 3, "isl": 1}),
     ("n", "chest", {"chain_s": 3, "bomb": 1}),
     ("n", "crystals", {"chain": 3, "chain_s": 2, "well": 3}),
     ("n", "pet", {"chain_s": 2, "isl": 1}),
@@ -62,7 +63,7 @@ SPEC = [
     ("n", "crystals", {"ice_gem": 4, "chain": 1, "bomb": 1, "isl": 1}),
     ("f", "crystals", {"ice_gem": 4, "ice": 4, "well": 3, "bomb": 1}),
     # Зал 14 (131–140): лёд + цепи, островки
-    ("n", "crystals", {"ice_gem": 3, "isl": 2, "ic": 1}),
+    ("o", "crystals", {"ice_gem": 3, "isl": 2, "ic": 1}),
     ("n", "pet", {"ice": 3, "chain_s": 2}),
     ("n", "crystals", {"ice_gem": 3, "chain": 2, "bomb": 2}),
     ("n", "chest", {"ice": 4, "isl": 1}),
@@ -84,7 +85,7 @@ SPEC = [
     ("n", "crystals", {"vine": 3, "vine_every": 3, "well": 3}),
     ("f", "crystals", {"vine": 3, "vine_every": 2, "chain": 3, "bomb": 1}),
     # Зал 16 (151–160): быстрая лоза + всё
-    ("n", "crystals", {"vine": 2, "vine_every": 2, "isl": 1}),
+    ("o", "crystals", {"vine": 2, "vine_every": 2, "isl": 1}),
     ("n", "pet", {"vine": 2, "vine_every": 3, "chain_s": 2}),
     ("n", "crystals", {"vine": 2, "vine_every": 2, "ice_gem": 3}),
     ("n", "chest", {"vine": 3, "vine_every": 3}),
@@ -106,7 +107,7 @@ SPEC = [
     ("n", "crystals", {"ff": 3, "ff_every": 3, "chain": 3, "chest": 1}),
     ("f", "fireflies", {"ff": 5, "ff_every": 3, "ice": 2, "hang": 2}),
     # Зал 18 (171–180): светлячки летают + всё
-    ("n", "crystals", {"ff": 2, "ff_every": 3, "ice_gem": 3}),
+    ("o", "crystals", {"ff": 2, "ff_every": 3, "ice_gem": 3}),
     ("n", "fireflies", {"ff": 4, "ff_every": 3, "chain_s": 2}),
     ("n", "pet", {"ff": 2, "ff_every": 3, "vine": 1}),
     ("n", "fireflies", {"ff": 4, "ff_every": 2, "well": 3}),
@@ -117,7 +118,7 @@ SPEC = [
     ("n", "pet", {"ff": 3, "ff_every": 3, "ice": 2}),
     ("f", "fireflies", {"ff": 6, "ff_every": 2, "chain_s": 3, "vine": 1, "vine_every": 3}),
     # Зал 19 (181–190): всё вместе
-    ("n", "crystals", {"chain": 3, "ice_gem": 2}),
+    ("o", "crystals", {"chain": 3, "ice_gem": 2}),
     ("n", "fireflies", {"ff": 4, "ff_every": 3, "vine": 2, "vine_every": 3}),
     ("n", "chest", {"ice": 3, "chain_s": 2, "vine": 1, "vine_every": 3}),
     ("n", "crystals", {"chain": 3, "ice_gem": 2, "vine": 2, "vine_every": 3, "bomb": 1}),
@@ -128,7 +129,7 @@ SPEC = [
     ("n", "chest", {"vine": 2, "vine_every": 2, "ff": 2, "ff_every": 3}),
     ("f", "crystals", {"chain": 4, "ice_gem": 3, "vine": 2, "vine_every": 3, "bomb": 1}),
     # Зал 20 (191–200): финал главы
-    ("n", "fireflies", {"ff": 5, "ff_every": 3, "ice": 3, "vine": 1, "vine_every": 3}),
+    ("o", "fireflies", {"ff": 5, "ff_every": 3, "ice": 3, "vine": 1, "vine_every": 3}),
     ("n", "crystals", {"chain": 4, "ice_gem": 3, "isl": 2, "ic": 1}),
     ("n", "pet", {"vine": 2, "vine_every": 3, "chain_s": 3}),
     ("n", "chest", {"ice": 4, "ff": 2, "ff_every": 3, "vine": 1, "vine_every": 3}),
@@ -147,7 +148,7 @@ def base(i, kind):
     s = (i - 1) // 10
     if kind == "i":
         return {"rows": 3, "h2": 0.7, "c": 5, "deep": 1, "hang": 1, "h3": 1.0, "rest": True}
-    if kind == "r":
+    if kind in ("r", "o"):
         return {"rows": 3, "h2": round(0.8 + 0.02 * s, 2), "c": 6, "deep": 2, "hang": 1, "h3": 1.0, "rest": True}
     if kind == "f":
         return {"rows": 4, "h2": 1.0, "c": 8, "deep": min(7, 5 + s // 3), "hang": 1, "h3": 2.0}
@@ -160,6 +161,73 @@ ORDER = ["rows", "h2", "c", "deep", "hang", "h3", "well", "isl", "ic", "bomb", "
          "side", "door", "perch", "moves", "par", "seed", "rest"]
 
 
+MAIN = ["chain", "ice_gem", "ff", "vine"]  # «главное» препятствие уровня для ступеней d (первое из есть в строке)
+
+
+def _bump_obstacle(p, k):
+    """Ещё k препятствий того вида, что главный в строке (k < 0 — меньше, не меньше 1)."""
+    for f in MAIN:
+        if p.get(f, 0) > 0:
+            if f == "chain" or f == "ice_gem":
+                other = p.get("ice_gem" if f == "chain" else "chain", 0)
+                p[f] = max(1, min(p["c"] - other, p[f] + k))
+            elif f == "ff":
+                p[f] = max(1, min(8, p[f] + k))
+                if p.get("ff_need"):
+                    p["ff_need"] = min(p["ff_need"], p[f])
+            else:
+                p[f] = max(1, min(3, p[f] + k))
+                if k > 0 and p.get("vine_every", 3) > 2:
+                    p["vine_every"] = p.get("vine_every", 3) - 1
+                elif k < 0:
+                    p["vine_every"] = p.get("vine_every", 3) + 1
+            return
+
+
+def step(p, d):
+    """Ступень сложности d (поле настройки "d"): > 0 — труднее, < 0 — легче. Подбирается роботом."""
+    if d >= 1:
+        p["h3"] = round(min(2.0, p["h3"] + 0.3), 2)
+        p["deep"] = min(7, p["deep"] + 1)
+    if d >= 2:
+        if p.get("isl", 0) == 0 and p["rows"] < 5:
+            p["rows"] += 1
+        else:
+            p["deep"] = min(7, p["deep"] + 1)
+    if d >= 3:
+        p["c"] = 8
+        p["h2"] = 1.0
+        p["deep"] = min(7, p["deep"] + 1)
+    if d >= 4:
+        _bump_obstacle(p, 1)
+    if d >= 5:
+        if p.get("well", 0) == 0 and p.get("isl", 0) == 0:
+            p["well"] = 3
+        p["h3"] = 2.0
+        p["deep"] = 7
+    if d >= 6:
+        _bump_obstacle(p, 1)
+        p["bomb"] = max(0, p.get("bomb", 0) - 1)
+    if d >= 7:
+        p["hang"] = 0 if p["hang"] == 1 else p["hang"]
+    if d <= -1:
+        p["h3"] = round(max(0.0, p["h3"] - 0.4), 2)
+        p["deep"] = max(0, p["deep"] - 1)
+    if d <= -2:
+        p["rows"] = max(3, p["rows"] - 1)
+    if d <= -3:
+        _bump_obstacle(p, -1)
+        p["bomb"] = p.get("bomb", 0) + 1
+    if d <= -4:
+        p["h2"] = round(max(0.3, p["h2"] - 0.3), 2)
+        p["h3"] = 0.0
+    if p.get("ic", 0) > 0 and p.get("isl", 0) == 0:
+        p.pop("ic")
+    p["deep"] = min(p["deep"], p["c"])
+    if p.get("bomb", 0) == 0:
+        p.pop("bomb", None)
+
+
 def build(tune):
     out = []
     for i, (kind, goal, extra) in enumerate(SPEC, start=1):
@@ -167,7 +235,8 @@ def build(tune):
         if goal != "crystals":
             p["goal"] = goal
         p.update(extra)
-        t = tune.get(str(100 + i), {})
+        t = dict(tune.get(str(100 + i), {}))
+        step(p, int(t.pop("d", 0)))
         for k, v in t.items():
             if v is None:
                 p.pop(k, None)
@@ -195,7 +264,7 @@ def emit(levels):
         n = 101 + idx
         if idx % 10 == 0:
             lines.append("\t# --- Зал %d (%d–%d): %s ---" % (11 + idx // 10, n, n + 9, HALLS[idx // 10][1]))
-        tag = {"i": "вступление (отдых)", "r": "отдых", "f": "финал зала", "n": ""}[kind]
+        tag = {"i": "вступление (отдых)", "o": "отдых после финала", "r": "отдых", "f": "финал зала", "n": ""}[kind]
         keys = ORDER + [k for k in p if k not in ORDER]
         body = ", ".join('"%s": %s' % (k, lit(p[k])) for k in keys if k in p)
         lines.append("\t{%s},  # %d%s" % (body, n, (" — " + tag) if tag else ""))
