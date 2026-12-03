@@ -62,6 +62,14 @@ extends SceneTree
 ## стенку в 2 клетки. Уровень с кротёнком проигрывается, когда кончился запас фигур (game.gd pet_moves).
 ## Для подбора par: --set=moves:200 (запас без предела), --set=side:-1,door:3 — сторона и ряд норки.
 ## --trace=1 — поле после каждой фигуры (K — кротёнок, < > — норка).
+## 0.22: препятствия Главы 2 (scripts/obstacles.gd) — робот разыгрывает их через Specials.resolve, как игра:
+## цепь рвётся каскадом или взрывом (простая очистка оставляет камень/кристалл), лёд — два удара, лоза исчезает
+## от удара, светлячок ловится очисткой. Оценка хода: цель "fireflies" — пойманные светлячки (как кристаллы) и
+## заполненность их рядов; кристаллы в цепях / во льду — тоже «ряды цели»; лоза — штраф W_VINE за клетку и бонус,
+## если ход задел лозу (она не вырастет). Рост лозы и полёт светлячков делает игра после каждой фигуры.
+## --endless=1 — «Бесконечные глубины» (scripts/endless.gd): --games забегов, итог — глубина (среднее, медиана,
+## четверти) и доля забегов с бронзой/серебром/золотом (Endless.MEDALS); закон яруса робот выбирает случайно
+## (--pick=N — всегда N-й из предложенных). Предел фигур на забег — --max (по умолчанию для забега 3000).
 ## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после (при одновременных
 ## прогонах и при прерывании — проверьте сохранение сами: победа робота записывает save.cfg).
 
@@ -71,6 +79,8 @@ const Specials := preload("res://scripts/specials.gd")
 const Levels := preload("res://scripts/levels.gd")
 const StarGoal := preload("res://scripts/star_goal.gd")  # 0.19: нормы звёзд (для --slack и итога)
 const PetWalk := preload("res://scripts/pet_walk.gd")  # 0.21: шаг кротёнка к норке
+const Obstacles := preload("res://scripts/obstacles.gd")  # 0.22: цепи, лёд, лоза, светлячки
+const Endless := preload("res://scripts/endless.gd")  # 0.22: «Бесконечные глубины»
 # Номера фигур в расчётах робота — заведомо больше игровых, чтобы не совпасть.
 const SIM_ID := 1000000
 
@@ -93,6 +103,8 @@ const W_GOAL := 1000.0   # 0.18: ряд глубже для кротёнка / �
 const W_SIDE := 60.0     # 0.18: кристалл на уровне с другой целью — только очки
 const W_PET := 250.0     # 0.21: за единицу «расстояния» кротёнка до норки (PetWalk.forecast cost)
 const PET_LOOK := 24     # 0.21: на сколько шагов вперёд робот прогнозирует путь кротёнка
+const W_VINE := 30.0     # 0.22: за каждую клетку лозы на поле
+const W_VINE_CUT := 40.0 # 0.22: ход задел лозу — в этот ход она не вырастет
 
 var look := false
 var tuck := false
@@ -110,10 +122,11 @@ var panic_n := 0      # фигур, упавших почти на месте п
 var placed_n := 0
 var set_fields := {}
 var mismatches := 0
+var pick := -1        # 0.22: --pick=N — какой закон яруса выбирать в забеге (-1 — случайно)
 
 
 func _initialize() -> void:
-	var args := {"skill": "", "levels": "1-100", "games": "30", "seed": "1", "max": "200", "look": "0", "csv": "", "seeds": "0", "dump": "0", "set": "", "k0": "0", "tuck": "0", "err": "0", "pace": "3.0", "rush": "", "hurry": "0.6", "fuzz": "0", "seek": "1", "slack": "1"}
+	var args := {"endless": "0", "pick": "-1", "skill": "", "levels": "1-100", "games": "30", "seed": "1", "max": "200", "look": "0", "csv": "", "seeds": "0", "dump": "0", "set": "", "k0": "0", "tuck": "0", "err": "0", "pace": "3.0", "rush": "", "hurry": "0.6", "fuzz": "0", "seek": "1", "slack": "1"}
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--") and a.contains("="):
 			var kv := a.substr(2).split("=", true, 1)
@@ -160,6 +173,15 @@ func _initialize() -> void:
 	CRYSTAL = G.CRYSTAL
 
 	var lines: Array = []
+	pick = int(args.pick)
+	if args.endless == "1":  # 0.22: «Бесконечные глубины»
+		var emax := 3000
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--max="):
+				emax = int(a.substr(6))
+		_endless_runs(games, base_seed, emax, args.csv)
+		_restore(had_save, save_bytes)
+		return
 	if int(args.seeds) > 0:
 		_seed_search(l_from, l_to, games, base_seed, max_pieces, int(args.seeds), args.csv, int(args.k0))
 		_restore(had_save, save_bytes)
@@ -268,6 +290,42 @@ func _initialize() -> void:
 	_restore(had_save, save_bytes)
 
 
+## 0.22: забеги «Бесконечных глубин»: глубина каждого забега, итог и доли медалей.
+func _endless_runs(games: int, base_seed: int, max_pieces: int, csv: String) -> void:
+	var t0 := Time.get_ticks_msec()
+	var depths: Array = []
+	var pieces := 0
+	var medals := [0, 0, 0]
+	var out: Array = ["run,depth_m,pieces,tier,twists"]
+	for gi in games:
+		seed(base_seed * 100003 + 777 + gi)
+		Endless.start(G, base_seed * 1000 + gi)
+		var r := _play(max_pieces)
+		var m := Endless.depth(G.deep)
+		depths.append(m)
+		pieces += r.pieces
+		for i in 3:
+			if m >= Endless.MEDALS[i]:
+				medals[i] += 1
+		var line := "%d,%d,%d,%d,%s" % [gi, m, r.pieces, int(G.deep.tier), str(G.deep.tw).replace(",", ";")]
+		out.append(line)
+		print("забег %d: %d м, фигур %d, ярус %d, законы %s" % [gi, m, r.pieces, int(G.deep.tier) + 1, str(G.deep.tw)])
+	depths.sort()
+	var n := maxi(depths.size(), 1)
+	var mean := 0.0
+	for d in depths:
+		mean += d
+	mean /= n
+	print("глубина: среднее %.0f м, медиана %d, четверти %d / %d, лучший %d; фигур на забег %.0f" % [mean, depths[n / 2], depths[n / 4], depths[n * 3 / 4], depths[-1], float(pieces) / n])
+	print("медали (%s м): бронза %.0f%%, серебро %.0f%%, золото %.0f%%" % [str(Endless.MEDALS), 100.0 * medals[0] / n, 100.0 * medals[1] / n, 100.0 * medals[2] / n])
+	print("время: %.1f с" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	if csv != "":
+		var f := FileAccess.open(csv, FileAccess.WRITE)
+		if f:
+			f.store_string("\n".join(out) + "\n")
+			f.close()
+
+
 func _restore(had_save: bool, save_bytes: PackedByteArray) -> void:
 	# --- возвращаем сохранение как было ---
 	if had_save:
@@ -298,7 +356,7 @@ func _stone_rows() -> int:
 	for y in ROWS:
 		var k := 0
 		for x in COLS:
-			if G.board[y * COLS + x] in [G.STONE, CRYSTAL, G.BOMB, G.CHEST]:
+			if G.board[y * COLS + x] in [G.STONE, CRYSTAL, G.BOMB, G.CHEST] or Obstacles.ALL.has(G.board[y * COLS + x]):
 				k += 1
 		if k >= COLS - 2:
 			n += 1
@@ -311,9 +369,14 @@ func _play(max_pieces: int) -> Dictionary:
 	var lp: Dictionary = Levels.params(G.level)
 	lp.merge(G.level_override, true)
 	var t_model := 0.0
+	var endless: bool = G.mode == Endless.MODE
 	while G.state == G.State.PLAYING and G.has_piece and G.pieces_used < max_pieces:
-		# разгон внутри уровня: модельное время (без --rush — уже поставленные фигуры × pace)
-		G.speed_step = Levels.speed_at(int(lp.base), float(lp.ramp), t_model if rush else G.pieces_used * pace)
+		if Endless.holds(G):  # 0.22: выбор закона яруса
+			Endless.choose(G, pick if pick >= 0 else randi() % G.deep.pick.size())
+		# разгон внутри уровня: модельное время (без --rush — уже поставленные фигуры × pace);
+		# 0.22: в забеге скорость задаёт ярус (Endless.speed_of)
+		if not endless:
+			G.speed_step = Levels.speed_at(int(lp.base), float(lp.ramp), t_model if rush else G.pieces_used * pace)
 		spent = pace
 		var best := _choose()
 		t_model += spent
@@ -351,7 +414,8 @@ func _trace_board() -> void:
 		var s := "<" if (G.pet_side < 0 and y == G.pet_door) else "|"
 		for x in COLS:
 			var v: int = G.board[y * COLS + x]
-			s += "." if v == EMPTY else ("K" if v == G.PET else ("#" if v == G.STONE else ("*" if v == CRYSTAL else ("B" if v == G.BOMB else str(v)))))
+			s += "." if v == EMPTY else ("K" if v == G.PET else ("#" if v == G.STONE else ("*" if v == CRYSTAL else ("B" if v == G.BOMB else
+				({12: "c", 13: "C", 14: "i", 15: "j", 16: "I", 17: "J", 18: "V", 19: "F"}.get(v, str(v)) if v >= 12 else str(v))))))
 		s += ">" if (G.pet_side > 0 and y == G.pet_door) else "|"
 		print(s)
 
@@ -430,7 +494,7 @@ func _make(b: PackedInt32Array, ids: PackedInt32Array, t: int, cells: Array, r: 
 			nids[y * COLS + c.x + p.x] = new_id
 	var sim := _resolve(nb, nids)
 	var out := {"rot": r, "x": ox, "tx": slide.x, "ty": rest_y, "board": nb, "ids": nids, "crystals": sim.crystals, "lines": sim.lines,
-		"chain": sim.chain, "chest": sim.chest, "top_out": top_out, "home": false, "home_in": -1, "pet_cost": 0.0}
+		"chain": sim.chain, "chest": sim.chest, "ff": sim.ff, "vine_cut": sim.vine_cut, "top_out": top_out, "home": false, "home_in": -1, "pet_cost": 0.0}
 	if G.goal == "pet" and not top_out:
 		# 0.21: после фигуры и каскадов кротёнок шагает (PetWalk), затем прогноз: дойдёт ли он сам до норки
 		# за оставшиеся фигуры и насколько близко подойдёт (колонки до стены + ряды до ряда норки)
@@ -477,25 +541,28 @@ func _features(b: PackedInt32Array) -> float:
 		prev_h = h
 	var crow := 0
 	# 0.18: «ряды цели» — с кристаллами (обычная цель), с тайником, под кротёнком
-	var target: int = CRYSTAL if G.goal == "crystals" else (G.CHEST if G.goal == "chest" else -2)
+	var target: int = CRYSTAL if G.goal == "crystals" else (G.CHEST if G.goal == "chest" else (Obstacles.FIREFLY if G.goal == Obstacles.GOAL_FF else -2))
+	var vines := 0
 	for y in ROWS:
 		var has_c := false
 		var filled := 0
 		for x in COLS:
 			var v: int = b[y * COLS + x]
-			if v == target:
+			if v == Obstacles.VINE:
+				vines += 1
+			if v == target or (target == CRYSTAL and Obstacles.is_gem(v)):  # 0.22: и кристаллы в цепях / во льду
 				has_c = true
 			if v != EMPTY:
 				filled += 1
 		if has_c:
 			crow += filled * filled
-	return -W_HOLE * holes - W_HEIGHT * agg - W_BUMP * bump - W_TOP * top_pen * top_pen + W_CROW * crow
+	return -W_HOLE * holes - W_HEIGHT * agg - W_BUMP * bump - W_TOP * top_pen * top_pen + W_CROW * crow - W_VINE * vines
 
 
 func _score(p: Dictionary) -> float:
 	if p.top_out:
 		return -1e9
-	return seek * _gain(p) + W_LINE * p.lines + _features(p.board)
+	return seek * _gain(p) + W_LINE * p.lines + _features(p.board) + (W_VINE_CUT if p.get("vine_cut", false) else 0.0)
 
 
 ## 0.18: польза хода для цели уровня: кристаллы, ряды, на которые опустился кротёнок, клетки тайника.
@@ -508,6 +575,10 @@ func _gain(p: Dictionary) -> float:
 			return gp
 		"chest":
 			return W_SIDE * p.crystals + W_GOAL * p.chest
+		Obstacles.GOAL_FF:  # 0.22: светлячок — как кристалл
+			return W_SIDE * p.crystals + W_GOAL * p.ff
+		Endless.GOAL:  # 0.22: в забеге важно выжить — кристаллы и светлячки только очки
+			return W_SIDE * (p.crystals + p.ff)
 	return W_CRYSTAL * p.crystals
 
 
@@ -518,6 +589,10 @@ func _wins(p: Dictionary) -> bool:
 			return p.home
 		"chest":
 			return G.chest_left - p.chest <= 0
+		Obstacles.GOAL_FF:
+			return G.ff_got + p.ff >= G.ff_need
+		Endless.GOAL:
+			return false
 	return G.crystals_left - p.crystals <= 0
 
 

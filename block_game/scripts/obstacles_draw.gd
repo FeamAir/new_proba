@@ -11,7 +11,7 @@ const I18n := preload("res://scripts/i18n.gd")
 
 const STEEL := Color("#C9D3E6")
 const STEEL_DARK := Color("#56607A")
-const ICE_COL := Color("#BFEFFF")
+const ICE_COL := Color("#A8E6FF")
 const ICE_EDGE := Color("#E9FBFF")
 const VINE_COL := Color("#3FBF5F")
 const VINE_DARK := Color("#1F6B3A")
@@ -25,8 +25,6 @@ const GROW_TIME := 0.4
 var flights: Array = []   # {"from": Vector2 (клетка), "to": Vector2, "t": 0..1}
 var grows: Array = []     # {"i": индекс клетки, "t": 0..1}
 
-## Звено цепи — эллипс (точки по контуру, единичный размер), считается один раз.
-static var _link := PackedVector2Array()
 
 
 func reset() -> void:
@@ -96,37 +94,42 @@ static func draw_cell(g, p: Vector2, s: float, v: int, fx = null, idx := -1) -> 
 			draw_firefly(g, at + Vector2(s, s) / 2.0, s, g.t_total + p.x * 0.01)
 
 
-## Две цепи крест-накрест и замочек.
+## Две цепи крест-накрест и маленький замочек внизу. Звенья чередуются: «плашмя» (кольцо-овал)
+## и «ребром» (толстая черта), как у настоящей цепи; тёмная обводка — чтобы цепь читалась на любом фоне.
 static func draw_chains(g, p: Vector2, s: float) -> void:
-	if _link.is_empty():
-		for i in 13:
-			var a := TAU * i / 12.0
-			_link.append(Vector2(cos(a), sin(a) * 0.55))
-	var m := s * 0.12
+	var r := Rect2(p + Vector2(3, 3), Vector2(s - 6, s - 6))
+	g._rbox(r, Color(0.05, 0.03, 0.1, 0.28), s * 0.18)  # запертая клетка чуть темнее
+	var m := s * 0.1
+	var w_dark := maxf(3.0, s * 0.1)
+	var w_lit := maxf(1.5, s * 0.05)
 	for diag in [[Vector2(m, m), Vector2(s - m, s - m)], [Vector2(s - m, m), Vector2(m, s - m)]]:
 		var a: Vector2 = p + diag[0]
 		var b: Vector2 = p + diag[1]
-		var ang := (b - a).angle()
-		var n := 4
-		for i in n:
-			var c := a.lerp(b, (i + 0.5) / n)
-			# звенья вдоль цепи; каждое второе — «ребром» (узкое)
-			var sc := Vector2(s * 0.13, s * 0.13 if i % 2 == 0 else s * 0.07)
-			g.draw_set_transform(c, ang, Vector2(1, 1))
-			var pts := PackedVector2Array()
-			for q in _link:
-				pts.append(Vector2(q.x * sc.x, q.y * sc.y / 0.55))
-			g.draw_polyline(pts, STEEL_DARK, maxf(3.0, s * 0.09), true)
-			g.draw_polyline(pts, STEEL, maxf(1.5, s * 0.045), true)
-	g.draw_set_transform(Vector2.ZERO)
-	# замочек в середине
-	var c0 := p + Vector2(s, s) / 2.0
-	var ls := s * 0.2
-	g.draw_arc(c0 + Vector2(0, -ls * 0.35), ls * 0.5, PI, TAU, 10, STEEL_DARK, ls * 0.3, true)
-	g.draw_arc(c0 + Vector2(0, -ls * 0.35), ls * 0.5, PI, TAU, 10, STEEL, ls * 0.15, true)
-	g._rbox(Rect2(c0 + Vector2(-ls * 0.75, -ls * 0.3), Vector2(ls * 1.5, ls * 1.15)), STEEL_DARK, 3)
-	g._rbox(Rect2(c0 + Vector2(-ls * 0.6, -ls * 0.2), Vector2(ls * 1.2, ls * 0.9)), Color("#FFC93C"), 3)
-	g.draw_circle(c0 + Vector2(0, ls * 0.2), ls * 0.18, STEEL_DARK, true, -1.0, true)
+		var dir := (b - a).normalized()
+		var perp := Vector2(-dir.y, dir.x)
+		var n := 5
+		var seg := a.distance_to(b) / n
+		for pass_i in 2:
+			for i in n:
+				var c := a.lerp(b, (i + 0.5) / n)
+				var col := STEEL_DARK if pass_i == 0 else (STEEL if i % 2 == 0 else STEEL.darkened(0.15))
+				var wd := w_dark if pass_i == 0 else w_lit
+				if i % 2 == 0:
+					var pts := PackedVector2Array()
+					for k in 13:
+						var t := TAU * k / 12.0
+						pts.append(c + dir * cos(t) * seg * 0.62 + perp * sin(t) * seg * 0.36)
+					g.draw_polyline(pts, col, wd, true)
+				else:
+					g.draw_line(c - dir * seg * 0.55, c + dir * seg * 0.55, col, wd * 1.25, true)
+	# замочек внизу посередине
+	var c0 := p + Vector2(s * 0.5, s * 0.74)
+	var ls := s * 0.16
+	g.draw_arc(c0 + Vector2(0, -ls * 0.35), ls * 0.5, PI, TAU, 10, STEEL_DARK, ls * 0.34, true)
+	g.draw_arc(c0 + Vector2(0, -ls * 0.35), ls * 0.5, PI, TAU, 10, STEEL, ls * 0.16, true)
+	g._rbox(Rect2(c0 + Vector2(-ls * 0.8, -ls * 0.35), Vector2(ls * 1.6, ls * 1.25)), STEEL_DARK, 3)
+	g._rbox(Rect2(c0 + Vector2(-ls * 0.62, -ls * 0.22), Vector2(ls * 1.24, ls * 0.98)), Color("#FFC93C"), 3)
+	g.draw_circle(c0 + Vector2(0, ls * 0.22), ls * 0.2, STEEL_DARK, true, -1.0, true)
 
 
 ## Ледяная корка поверх клетки; cracked — треснувшая (ещё один удар).

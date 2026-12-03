@@ -28,7 +28,7 @@ const M_PER_ROW := 5
 const TIER_M := 50
 const START_ROWS := 4
 const UNLOCK := 21          # кнопка работает, когда открыт 21-й уровень (пройдены первые два зала)
-const MEDALS := [150, 300, 500]   # бронза, серебро, золото (метры)
+const MEDALS := [100, 250, 450]   # бронза, серебро, золото (метры)
 const REWARD_PER := 25
 const REWARD_CAP := 12
 const FF_DELAY := 2
@@ -51,7 +51,7 @@ static func rise_every(tier: int, slow: int) -> int:
 
 ## Ступень скорости падения на ярусе tier (calm — сколько раз взят «Тёплый ветер»).
 static func speed_of(tier: int, calm: int) -> int:
-	return clampi(2 + tier * 2 - 3 * calm, 1, 16)
+	return clampi(1 + tier - 3 * calm, 1, 14)
 
 
 static func tw(st: Dictionary, id: String) -> int:

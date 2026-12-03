@@ -221,7 +221,7 @@ static func place(board: Array, p: Dictionary, cols: int, rows: int) -> Dictiona
 	for i in stones.duplicate():
 		if res.vine >= nv:
 			break
-		if i / cols == y0 or board[i - cols] == EMPTY:
+		if i >= cols and board[i - cols] == EMPTY:
 			board[i] = VINE
 			stones.erase(i)
 			res.vine += 1
