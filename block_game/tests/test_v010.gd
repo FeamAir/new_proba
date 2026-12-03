@@ -214,19 +214,20 @@ func _test_layouts(g) -> void:
 func _test_endless(g) -> void:
 	print("— «Бесконечные глубины»")
 	var rep_ok := true
-	for n in range(101, 131):
+	# 0.22: 101–200 — Глава 2 (scripts/levels_ch2.gd, tests/test_v022_chapter2.gd); по кругу — после 200-го
+	for n in range(201, 231):
 		var p: Dictionary = Levels.params(n)
-		var src: Dictionary = Levels.params(95 + (n - 101) % 6)
+		var src: Dictionary = Levels.params(195 + (n - 201) % 6)
 		for k in ["rows", "h2", "c", "deep", "hang", "h3", "well", "isl", "ic", "par", "seed"]:
 			if p.get(k) != src.get(k):
 				rep_ok = false
 		if p.speed < src.speed or p.speed > Levels.MAX_SPEED:
 			rep_ok = false
-	check(rep_ok, "после 100-го по кругу раскладки 95–100, скорость не выше предела")
-	g.start_level(101)
+	check(rep_ok, "после 200-го (конец Главы 2) по кругу раскладки 195–200, скорость не выше предела")
+	g.start_level(201)
 	var a := board_str(g)
-	g.start_level(95)
-	check(a == board_str(g), "уровень 101 = раскладка 95")
+	g.start_level(195)
+	check(a == board_str(g), "уровень 201 = раскладка 195")
 
 
 func _test_halls() -> void:

@@ -30,7 +30,7 @@ HALLS = [
 SPEC = [
     # Зал 11 (101–110): цепи
     ("i", "crystals", {"chain": 1}),
-    ("n", "crystals", {"chain": 2}),
+    ("n", "crystals", {"chain": 2, "chest": 1}),
     ("n", "pet", {"chain_s": 2}),
     ("n", "crystals", {"chain": 3, "hang": 2}),
     ("r", "crystals", {"chain": 2, "bomb": 1}),
@@ -74,7 +74,7 @@ SPEC = [
     ("f", "crystals", {"ice_gem": 5, "ice": 3, "chain": 2, "isl": 2, "ic": 1, "bomb": 1}),
     # Зал 15 (141–150): лоза
     ("i", "crystals", {"vine": 1, "vine_every": 4}),
-    ("n", "crystals", {"vine": 1, "vine_every": 3}),
+    ("n", "crystals", {"vine": 1, "vine_every": 3, "isl": 1}),
     ("n", "chest", {"vine": 2, "vine_every": 3}),
     ("n", "crystals", {"vine": 2, "vine_every": 3, "chain": 2}),
     ("r", "crystals", {"vine": 1, "vine_every": 3, "isl": 2, "ic": 1}),
@@ -96,8 +96,8 @@ SPEC = [
     ("f", "crystals", {"vine": 3, "vine_every": 2, "chain": 3, "ice_gem": 2, "isl": 1}),
     # Зал 17 (161–170): светлячки
     ("i", "fireflies", {"ff": 2, "ff_every": 0}),
-    ("n", "fireflies", {"ff": 4, "ff_every": 4}),
     ("n", "crystals", {"ff": 2, "ff_every": 4, "chain": 2}),
+    ("n", "fireflies", {"ff": 4, "ff_every": 4}),
     ("n", "fireflies", {"ff": 3, "ff_every": 3, "isl": 1}),
     ("r", "crystals", {"ff": 2, "ff_every": 4, "ice_gem": 1}),
     ("n", "pet", {"ff": 2, "ff_every": 4}),
@@ -106,8 +106,8 @@ SPEC = [
     ("n", "crystals", {"ff": 3, "ff_every": 3, "chain": 3, "chest": 1}),
     ("f", "fireflies", {"ff": 5, "ff_every": 3, "ice": 2, "hang": 2}),
     # Зал 18 (171–180): светлячки летают + всё
-    ("n", "fireflies", {"ff": 4, "ff_every": 3, "chain_s": 2}),
     ("n", "crystals", {"ff": 2, "ff_every": 3, "ice_gem": 3}),
+    ("n", "fireflies", {"ff": 4, "ff_every": 3, "chain_s": 2}),
     ("n", "pet", {"ff": 2, "ff_every": 3, "vine": 1}),
     ("n", "fireflies", {"ff": 4, "ff_every": 2, "well": 3}),
     ("r", "crystals", {"ff": 2, "ff_every": 4, "vine": 1, "vine_every": 4}),
