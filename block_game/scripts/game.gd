@@ -1051,7 +1051,7 @@ func _after_chain() -> void:
 	if not obst_ticked:
 		obst_ticked = true
 		obstacles_turn()  # 0.22: лоза растёт, светлячки перелетают
-		if mode == Endless.MODE and Endless.after_piece(self):
+		if Endless.is_on(self) and Endless.after_piece(self):
 			return  # 0.22: подъём ряда в «Бесконечных глубинах» — поле переполнено
 		if goal == Guardian.GOAL and Guardian.after_piece(self):
 			return  # 0.23: удар стража (вал поднялся до верха)
@@ -1818,7 +1818,7 @@ func _draw() -> void:
 		skill.draw(self)  # 0.21: прицел приёма героя, подсказка
 		tut.draw(self)
 		ObstaclesDraw.draw_tip(self)  # 0.22: подсказка о препятствии на первых фигурах
-		if mode == Endless.MODE:
+		if Endless.is_on(self):
 			EndlessUI.draw(self)  # 0.22: подъём ряда, выбор закона яруса
 	_draw_overlay()
 	if daily_ui:

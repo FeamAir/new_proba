@@ -71,8 +71,10 @@ static func medal_of(m: int) -> int:
 	return out
 
 
+## Идёт забег. 0.23b: и цель "endless", и состояние забега есть — подъём рядов и его полоска-предупреждение
+## не могут сработать в обычном уровне, даже если mode остался от прошлого забега (уровень подъёмов не знает).
 static func is_on(g) -> bool:
-	return str(g.mode) == MODE
+	return str(g.mode) == MODE and str(g.goal) == GOAL and not g.deep.is_empty()
 
 
 static func unlocked(g) -> bool:
@@ -115,6 +117,7 @@ static func _shuffle(a: Array, lr: RandomNumberGenerator) -> void:
 static func start(g, seed_v := -1) -> void:
 	g.mode = MODE
 	g.goal = GOAL
+	g.guard = {}  # 0.23b: состояние боя со стражем из прошлого уровня в забег не переходит
 	g.level = g.max_level
 	var n: int = g.COLS * g.ROWS
 	g.board.resize(n)
@@ -202,6 +205,8 @@ static func start(g, seed_v := -1) -> void:
 ## После каждой фигуры и её каскадов (game.gd _after_chain). Подъём ряда, ярус, выбор закона.
 ## true — забег окончен (game.gd _lose уже вызван).
 static func after_piece(g) -> bool:
+	if not is_on(g):
+		return false
 	var st: Dictionary = g.deep
 	st.left = int(st.left) - 1
 	if int(st.left) > 0:
@@ -209,7 +214,8 @@ static func after_piece(g) -> bool:
 	return rise(g)
 
 
-## Поднять снизу новый ряд камня. true — забег окончен (верхний ряд был занят).
+## Поднять снизу новый ряд камня: всё поле (и кристаллы) сдвигается на ряд вверх, ничего не стирается.
+## true — забег окончен (верхний ряд был занят; поле тогда не трогается).
 static func rise(g) -> bool:
 	var st: Dictionary = g.deep
 	var cols: int = g.COLS

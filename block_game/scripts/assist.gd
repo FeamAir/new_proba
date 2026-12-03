@@ -11,6 +11,7 @@ extends RefCounted
 ## загружаются со значениями по умолчанию.
 
 const Meta := preload("res://scripts/meta.gd")
+const Obstacles := preload("res://scripts/obstacles.gd")
 
 const OFFER_AFTER := 2       # проигрышей подряд, после которых предлагается помощь
 const BIG_AFTER := 3         # с этого числа проигрышей убираются 2 ряда
@@ -110,22 +111,37 @@ static func apply_boost(board: Array, cols: int, rows_total: int, empty: int, cr
 	var freed := 0
 	for y in range(rows_total - k, rows_total):
 		for x in cols:
-			if board[y * cols + x] == crystal:
+			if _gem(board[y * cols + x], crystal):
 				freed += 1
 	for y in range(rows_total - 1, -1, -1):
 		for x in cols:
 			board[y * cols + x] = board[(y - k) * cols + x] if y - k >= 0 else empty
-	# все кристаллы были в убранных рядах — один возвращается в новый нижний ряд
-	if freed >= crystals_total:
-		var y := rows_total - 1
-		for x in cols:
-			if board[y * cols + x] == stone:
-				board[y * cols + x] = crystal
-				freed -= 1
+	# все кристаллы были в убранных рядах — один возвращается на нижнюю клетку простого камня.
+	# 0.23b: считаются и кристаллы в цепях / во льду (раньше на уровнях Главы 2 помощь могла убрать все кристаллы,
+	# и уровень засчитывался победой после первой же фигуры).
+	var left := 0
+	for v in board:
+		if _gem(v, crystal):
+			left += 1
+	if left == 0:
+		for y in range(rows_total - 1, -1, -1):
+			var put := false
+			for x in cols:
+				if board[y * cols + x] == stone:
+					board[y * cols + x] = crystal
+					freed -= 1
+					put = true
+					break
+			if put:
 				break
 	res.rows = k
 	res.freed = freed
 	return res
+
+
+## Кристалл: простой (crystal) или в цепях / во льду (Obstacles.GEMS).
+static func _gem(v: int, crystal: int) -> bool:
+	return v == crystal or Obstacles.is_gem(v)
 
 
 # ---------- Подарок новичку ----------
