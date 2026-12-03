@@ -1690,7 +1690,7 @@ const STR_022_CROWNS := {
 		"veteran_gift": "Gift: %d %s",
 		"veteran_ok": "Hooray!",
 		"end_title": "New chapter coming soon!",
-		"end_text": "You've cleared every hall of %s. New halls are being dug right now! Meanwhile, try the Endless Depths.",
+		"end_text": "You've cleared every hall of the %s. New halls are being dug right now! Meanwhile, try the Endless Depths.",
 		"end_endless": "Endless Depths",
 	},
 	"ru": {
@@ -1732,7 +1732,7 @@ const STR_022_CROWNS := {
 		"veteran_gift": "Подарок: %d %s",
 		"veteran_ok": "Ура!",
 		"end_title": "Новая глава скоро!",
-		"end_text": "Ты прошёл все залы: %s. Новые залы уже копают! А пока — Бесконечные глубины.",
+		"end_text": "Ты прошёл все залы главы «%s». Новые залы уже копают! А пока — Бесконечные глубины.",
 		"end_endless": "Бесконечные глубины",
 	},
 }

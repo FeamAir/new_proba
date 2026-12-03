@@ -1948,7 +1948,8 @@ func _draw_overlay() -> void:
 			screens.draw_win()
 			if trophy_ui:
 				trophy_ui.draw_win()
-			lantern.draw_win(self)  # 0.21: фонарь у героя; выбор бустера из тайника-цели — поверх
+			if not (trophy_ui and trophy_ui.ceremony()):  # 0.22: крупный показ самоцвета/короны — без фонаря поверх
+				lantern.draw_win(self)  # 0.21: фонарь у героя; выбор бустера из тайника-цели — поверх
 			ChestBoost.draw_pick(self)
 		State.LOSE:
 			if assist_ui.offers(level):

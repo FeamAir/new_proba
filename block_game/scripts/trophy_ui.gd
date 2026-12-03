@@ -29,6 +29,8 @@ const GEM_FLY := 0.9
 const GEM_SEAT := 1.7
 ## «Зал славы»: глав на странице
 const ALBUM_PAGE := 5
+## Высота короны на полке 2D (пиксели): 5 корон в ряд не касаются друг друга
+const PANEL_CROWN := 116.0
 
 var g
 ## Самоцвет за последнюю победу (сквозной номер зала; 0 — без самоцвета)
@@ -313,9 +315,16 @@ func shelf_summary() -> String:
 	if v != "":
 		parts.append(v)
 	else:
-		parts.append(I18n.t("shelf_count") % [Chapters.crowns_done(g.max_level), Chapters.gems_count(g.max_level)])
+		parts.append(count_text())
 	parts.append(I18n.t("trophy_tap"))
 	return " · ".join(parts)
+
+
+## «Корон: 1 · Самоцветов: 12»; пока ни одной короны не собрано — «Самоцветов: 5 из 10»
+func count_text() -> String:
+	if Chapters.crowns_done(g.max_level) > 0:
+		return I18n.t("shelf_count") % [Chapters.crowns_done(g.max_level), Chapters.gems_count(g.max_level)]
+	return I18n.t("crown_gems") % [Chapters.gems_count(g.max_level), Chapters.HALLS_PER_CHAPTER]
 
 
 ## 0.18: кнопки у полки в 3D под подписью: «Прямо» и «Закрыть»; пока игрок не повернул голову — подсказка.
@@ -498,7 +507,7 @@ func _draw_panel() -> void:
 	g._rbox(pr, Color(cols[2], 0.97), 34)
 	g.draw_polyline(_rr(pr.grow(-3), 31), Color(GOLD, 0.8), 3.0, true)
 	_ribbon(Vector2(pr.get_center().x, pr.position.y + 10), I18n.t("trophy_shelf"), 1.0)
-	var summary := I18n.t("shelf_count") % [Chapters.crowns_done(g.max_level), Chapters.gems_count(g.max_level)]
+	var summary := count_text()
 	_ctext(pr.get_center().x, pr.position.y + 86, summary, _fit(summary, pr.size.x - 40, 26), g.DIM, pr.size.x)
 	# 0.22: значок ветерана
 	var vt := veteran_text()
@@ -537,11 +546,11 @@ func _draw_panel() -> void:
 			elif u < 1.0:
 				pop[kk] = u
 			if u > 0.0 and u < 1.6:
-				Trophies.draw_rays(g, Trophies.glow_color(gh), Trophies.socket_pos(kk, c, 130), 70 * clampf(u, 0.0, 1.0), g.t_total, clampf(1.6 - u, 0.0, 1.0))
+				Trophies.draw_rays(g, Trophies.glow_color(gh), Trophies.socket_pos(kk, c, PANEL_CROWN), 70 * clampf(u, 0.0, 1.0), g.t_total, clampf(1.6 - u, 0.0, 1.0))
 		if cnt > 0:
-			Trophies.draw_crown(g, ch, cnt, c, 130, g.t_total, false, Color(1, 1, 1, 0.16), hide, pop)
+			Trophies.draw_crown(g, ch, cnt, c, PANEL_CROWN, g.t_total, false, Color(1, 1, 1, 0.16), hide, pop)
 		else:
-			Trophies.draw_crown(g, ch, 0, c, 130, g.t_total, true, Color(0.8, 0.82, 1.0, 0.18))
+			Trophies.draw_crown(g, ch, 0, c, PANEL_CROWN, g.t_total, true, Color(0.8, 0.82, 1.0, 0.18))
 		# табличка с номером главы («скоро» — глава ещё без уровней)
 		var lab := str(ch) if Chapters.is_available(ch) else I18n.t("chapter_soon_short")
 		var lw := maxf(48.0, g.font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 16.0)
@@ -628,7 +637,7 @@ func _draw_album() -> void:
 	g._rbox(pr, Color("#1E1236", 0.98), 34)
 	g.draw_polyline(_rr(pr.grow(-3), 31), Color(GOLD, 0.8), 3.0, true)
 	_ribbon(Vector2(pr.get_center().x, pr.position.y + 10), I18n.t("album_title"), 1.0)
-	var summary := I18n.t("shelf_count") % [Chapters.crowns_done(g.max_level), Chapters.gems_count(g.max_level)]
+	var summary := count_text()
 	_ctext(pr.get_center().x, pr.position.y + 86, summary, _fit(summary, pr.size.x - 40, 26), g.DIM, pr.size.x)
 	var total := album_chapters()
 	for i in ALBUM_PAGE:

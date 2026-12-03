@@ -26,6 +26,7 @@ extends "res://scripts/home3d/kit.gd"
 
 const HeroCard := preload("res://scripts/home3d/hero_card.gd")
 const TrophyShelf := preload("res://scripts/home3d/trophy_shelf.gd")
+const Chapters := preload("res://scripts/chapters.gd")
 const OrbitCam := preload("res://scripts/home3d/orbit_camera.gd")
 const Meta := preload("res://scripts/meta.gd")
 const Catalog := preload("res://scripts/decor_catalog.gd")
@@ -581,6 +582,11 @@ func reveal_trophies(halls: Array) -> void:
 		trophies_hidden.erase(n)
 	shelf.reveal(halls)
 	focus_shelf()
+	# 0.22: взгляд — к короне, куда встают новые самоцветы (она может стоять с краю полки)
+	if not halls.is_empty():
+		var slot: int = shelf.slot_of_chapter(Chapters.chapter_of_hall(halls[halls.size() - 1]))
+		if slot > 0:
+			cam.look_toward(shelf.slot_center(slot))
 
 
 ## 0.18: обзор полки от первого лица: камера встаёт перед серединой полки и смотрит на неё

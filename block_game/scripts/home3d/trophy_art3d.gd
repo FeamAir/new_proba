@@ -497,12 +497,12 @@ func crown(p: Node3D, ch: int, filled: int, ghost := false, col := Color(1, 1, 1
 		part(t, sphere(1.7 * U, 8), "metal", Color("#FFF6E8") if not tall else metal.lightened(0.35), Vector3(0, (top + 1.2) * U, 0))
 		var sy := (12.0 if tall else 7.0) * U
 		# гнездо: ободок и тёмная лунка
-		part(t, torus(3.4 * U, 5.0 * U, 14), "metal", metal.darkened(0.2), Vector3(0, sy, 1.5 * U), Vector3(PI / 2.0, 0, 0))
-		part(t, cyl(3.5 * U, 3.5 * U, 1.0 * U, 12), "enamel", Color("#1A0F2E"), Vector3(0, sy, 1.4 * U), Vector3(PI / 2.0, 0, 0))
+		part(t, torus(3.9 * U, 5.5 * U, 14), "metal", metal.darkened(0.2), Vector3(0, sy, 1.5 * U), Vector3(PI / 2.0, 0, 0))
+		part(t, cyl(4.0 * U, 4.0 * U, 1.0 * U, 12), "enamel", Color("#1A0F2E"), Vector3(0, sy, 1.4 * U), Vector3(PI / 2.0, 0, 0))
 		if k <= filled and not _ghost:
 			var gn := node(t, Vector3(0, sy, 2.2 * U))
 			gn.name = "gem_%d" % k
-			gem(gn, Vector3.ZERO, 3.6 * U, Chapters.gem_color(Chapters.gem_id(ch, k)), "gem", Vector3.ZERO, 8)
+			gem(gn, Vector3.ZERO, 4.3 * U, Chapters.gem_color(Chapters.gem_id(ch, k)), "gem", Vector3.ZERO, 8)
 			if appearing.has(k):
 				gn.scale = Vector3.ONE * 0.001
 				moving.append(gn)

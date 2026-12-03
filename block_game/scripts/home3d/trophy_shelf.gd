@@ -284,9 +284,10 @@ func _plaque(sn: Node3D, n: int) -> void:
 	labels[n] = l
 
 
-## 0.22: медаль «Ветеран» на ленте — висит под табличкой средней короны нижнего ряда, под ней число уровней
+## 0.22: медаль «Ветеран» на ленте — висит под табличкой средней короны верхнего ряда (между рядами,
+## её видно в обзоре полки), под ней число уровней
 func _medal() -> void:
-	var s: Dictionary = slots[7]
+	var s: Dictionary = slots[2]
 	var fz: float = def.get("plaque_z", 0.12)
 	var py: float = def.get("plaque_y", -0.03)
 	medal = node(content, s.pos, s.yaw)

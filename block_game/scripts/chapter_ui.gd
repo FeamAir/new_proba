@@ -184,6 +184,8 @@ func _sparks(r: Rect2) -> void:
 		var p := Vector2(r.position.x + 40 + fposmod(i * 97.0, r.size.x - 80), r.end.y - 140 - ph * 300.0)
 		var a := sin(ph * PI)
 		var s := 6.0 * a
+		if s < 0.5:
+			continue  # слишком мелкая искра — многоугольник вырождается
 		node.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.25, -s * 0.25), p + Vector2(s, 0), p + Vector2(s * 0.25, s * 0.25),
 			p + Vector2(0, s), p + Vector2(-s * 0.25, s * 0.25), p + Vector2(-s, 0), p + Vector2(-s * 0.25, -s * 0.25)]), Color(1.0, 0.95, 0.7, a))
 
