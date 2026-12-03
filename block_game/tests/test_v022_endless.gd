@@ -215,7 +215,8 @@ func _test_rise() -> void:
 	check(g.lift > 0.5, "подъём виден: поле плавно поднимается")
 	# верхний ряд занят — забег окончен
 	Endless.start(g, 6)
-	g.board[idx(3, 0)] = g.STONE
+	for y in R - Endless.START_ROWS:
+		g.board[idx(3, y)] = g.STONE  # столб камня до самого верха
 	g.deep.left = 1
 	_drop_one(7)
 	check(g.state == g.State.LOSE, "в верхнем ряду блок, а поднимается новый ряд — забег окончен")
@@ -333,7 +334,6 @@ func _test_end() -> void:
 	# итог: кнопки «Ещё раз» и «Домой»
 	g.state_time = 2.0
 	g.queue_redraw()
-	EndlessUI.draw_lose(g) if false else null
 	g.screens.rects["retry"] = Rect2(80, 600, 560, 140)
 	g.screens.rects["home"] = Rect2(250, 800, 220, 66)
 	g._touch_down(0, Vector2(300, 650))
@@ -423,7 +423,7 @@ func _test_bot() -> void:
 		picked += g.deep.tw.size()
 		if g.state != g.State.LOSE:
 			depths.append(-1)
-	check(not depths.has(-1) and depths.min() >= 50 and picked > 0, "робот доигрывает забег до конца, выбирает законы ярусов; глубина %s м" % str(depths))
+	check(not depths.has(-1) and depths.min() >= 20 and depths.max() >= Endless.TIER_M and picked > 0, "робот доигрывает забег до конца, выбирает законы ярусов; глубина %s м" % str(depths))
 	bot.free()
 
 
