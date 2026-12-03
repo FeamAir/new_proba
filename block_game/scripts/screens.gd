@@ -546,6 +546,12 @@ func tap_home(pos: Vector2) -> bool:
 	return true
 
 
+## 0.22: открыть режим «Бесконечные глубины» (scripts/endless.gd) — новый забег. Зовут кнопка на главном
+## экране (scripts/endless_ui.gd) и экран «Новая глава скоро». Работает и до открытия кнопки (Endless.UNLOCK).
+func open_endless() -> void:
+	g.start_endless()
+
+
 # ---------- Гардероб ----------
 
 ## focus_id (0.12) — открыть страницу вкладки, где эта вещь.

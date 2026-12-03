@@ -43,6 +43,8 @@ func info(g) -> Dictionary:
 			return measure(g.goal, maxi(g.pet_depth(), 0), maxi(pet_start, 1))
 		Specials.GOAL_CHEST:
 			return measure(g.goal, g.chest_left, g.chest_total)
+		Specials.GOAL_FF:  # 0.22: светлячки
+			return measure(g.goal, int(g.ff_need) - int(g.ff_got), int(g.ff_need))
 	return measure(Specials.GOAL_CRYSTALS, g.crystals_left, g.crystals_total)
 
 
@@ -63,6 +65,8 @@ static func headline(inf: Dictionary) -> String:
 			return I18n.t("near_pet") % [n, I18n.forms("near_row_forms", n)]
 		Specials.GOAL_CHEST:
 			return I18n.t("near_chest") % [n, I18n.forms("near_cell_forms", n)]
+		Specials.GOAL_FF:
+			return I18n.t("near_ff") % [n, I18n.forms("near_ff_forms", n)]
 	return I18n.t("near_crystals") % [n, I18n.forms("near_crystal_forms", n)]
 
 

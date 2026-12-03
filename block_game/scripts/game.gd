@@ -198,6 +198,33 @@ var skill_queue: Array = []     # фигуры после «Далее» (пос
 var skill = HeroSkill.new()
 var near = NearMiss.new()
 
+## 0.22: препятствия Главы 2 — цепи, лёд, лоза, светлячки (scripts/obstacles.gd, рисунок — obstacles_draw.gd)
+## и режим «Бесконечные глубины» (scripts/endless.gd, экраны — endless_ui.gd). Простые значения — их снимает
+## «Совиное время».
+const Obstacles := preload("res://scripts/obstacles.gd")
+const ObstaclesDraw := preload("res://scripts/obstacles_draw.gd")
+const Endless := preload("res://scripts/endless.gd")
+const EndlessUI := preload("res://scripts/endless_ui.gd")
+var ff_total := 0               # светлячков на поле на старте
+var ff_need := 0                # сколько поймать (цель "fireflies")
+var ff_got := 0                 # поймано
+var ff_every := 0               # раз в сколько фигур светлячки перелетают (0 — сидят)
+var ff_timer := 0
+var ff_assist := 0              # «Помощь кристалла» на уровне со светлячками: на столько меньше ловить
+var vine_every := 0             # раз в сколько фигур растёт лоза
+var vine_timer := 0
+var vine_cut := false           # в этот ход задета лоза — роста нет
+var obst_ticked := false        # ход препятствий после этой фигуры уже сделан
+var obst_seed := 0              # зерно хода препятствий (зерно уровня)
+var obst_tip := ""              # подсказка о препятствии над полем (ключ i18n tip_*), пока поставлены первые 2 фигуры
+var clear_keep := {}            # клетки, что уцелеют после текущей очистки (треснувший лёд, порванная цепь)
+var obst_fx = ObstaclesDraw.new()  # анимации: перелёт светлячка, рост лозы (объект — не в снимке отмены)
+var mode := ""                  # "" — уровни, "endless" — «Бесконечные глубины»
+var deep := {}                  # состояние забега (Endless.new_state)
+var lift := 0.0                 # анимация подъёма ряда (1 → 0)
+var endless_best := 0           # рекорд глубины, м ([endless] в save.cfg)
+var endless_runs := 0
+
 var fall_timer := 0.0
 var lock_timer := 0.0
 var lock_resets := 0
@@ -337,6 +364,9 @@ func _update_music() -> void:
 
 func start_level(n: int) -> void:
 	level = n
+	mode = ""  # 0.22: уровни (не «Бесконечные глубины»)
+	deep = {}
+	lift = 0.0
 	board.resize(ROWS * COLS)
 	board.fill(EMPTY)
 	fall_dist.resize(ROWS * COLS)
@@ -386,9 +416,20 @@ func start_level(n: int) -> void:
 	Levels.add_hang(board, p, lr, COLS, ROWS, STONE)
 	# 0.18: бомбы, кротёнок, тайник — своим генератором случайных чисел после всей прежней раскладки
 	var sp: Dictionary = Specials.place(board, p, COLS, ROWS)
+	var obp: Dictionary = Obstacles.place(board, p, COLS, ROWS)  # 0.22: цепи, лёд, лоза, светлячки — своим генератором
 	goal = Specials.goal_of(p)
-	if (goal == Specials.GOAL_PET and sp.pet < 0) or (goal == Specials.GOAL_CHEST and sp.chest < 0):
+	if (goal == Specials.GOAL_PET and sp.pet < 0) or (goal == Specials.GOAL_CHEST and sp.chest < 0) or (goal == Specials.GOAL_FF and obp.ff <= 0):
 		goal = Specials.GOAL_CRYSTALS  # не поместилось — обычная цель (тест следит, чтобы такого не было)
+	ff_got = 0
+	ff_timer = 0
+	vine_timer = 0
+	vine_cut = false
+	obst_ticked = false
+	obst_seed = int(p.seed)
+	clear_keep = {}
+	ff_every = maxi(0, int(p.get("ff_every", Obstacles.FF_EVERY)))
+	vine_every = maxi(0, int(p.get("vine_every", Obstacles.VINE_EVERY)))
+	ff_need = int(p.get("ff_need", 0))
 	bombs_total = sp.bombs
 	bombs_blown = 0
 	chest_shards = sp.shards
@@ -426,6 +467,11 @@ func start_level(n: int) -> void:
 	rng.seed = randi()
 	next_type = _pick_type(-1)
 	_apply_assist(n, sp.chest % COLS if sp.chest >= 0 else -1)
+	# 0.22: светлячки (сколько поймать — с учётом «Помощи кристалла»)
+	ff_total = Obstacles.count(board, Obstacles.FIREFLY)
+	obst_tip = ObstaclesDraw.tip_of(board)
+	ff_need = clampi((ff_need if ff_need > 0 else ff_total) - ff_assist, mini(1, ff_total), ff_total)
+	obst_fx.reset()
 	# тайник держится одной группой (падает целиком)
 	Specials.tag_chest(board, piece_ids)
 	chest_left = Specials.count(board, CHEST)
@@ -455,8 +501,13 @@ func start_level(n: int) -> void:
 ## 0.18: на уровне «открой тайник» остаются хотя бы 2 ряда камня, а убранный вместе с рядами
 ## тайник снова встаёт в два нижних ряда (chest_x — его колонка).
 func _apply_assist(n: int, chest_x := -1) -> void:
+	ff_assist = 0
 	var rows: int = assist.on_start(n)
 	if rows <= 0:
+		return
+	if goal == Specials.GOAL_FF:  # 0.22: светлячков нужно поймать меньше (ряды не убираются)
+		ff_assist = rows
+		_popup(I18n.t("boost_ff_popup") % rows, board_pos + Vector2(COLS * CELL / 2.0, (ROWS - 4) * CELL), CRYSTAL_COL, 34)
 		return
 	if goal == Specials.GOAL_PET:  # 0.21: кротёнку помощь — запас фигур (норка в стене не сдвигается)
 		pet_moves += 4 * rows
@@ -470,7 +521,7 @@ func _apply_assist(n: int, chest_x := -1) -> void:
 				board[i] = STONE
 		for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 			board[(ROWS - 2 + d.y) * COLS + chest_x + d.x] = CHEST
-	crystals_left = Specials.count(board, CRYSTAL)
+	crystals_left = Obstacles.gems(board)  # 0.22: и кристаллы в цепях / во льду
 	if res.rows > 0:
 		_popup(I18n.t("boost_popup"), board_pos + Vector2(COLS * CELL / 2.0, (ROWS - 4) * CELL), CRYSTAL_COL, 34)
 
@@ -501,6 +552,8 @@ func _pick_type(avoid: int) -> int:
 ## 0.18: разгон внутри уровня. Время идёт только в состоянии PLAYING (пауза, каскад
 ## и шаги обучения не считаются); каждые speed_ramp секунд — ступень быстрее, до Levels.SPEED_CAP.
 func _tick_speed(delta: float) -> void:
+	if mode == Endless.MODE:
+		return  # 0.22: в «Бесконечных глубинах» скорость — от яруса (Endless.speed_of)
 	if boost_calm > 0.0:  # 0.21: бустер «20 секунд без разгона»
 		boost_calm = maxf(0.0, boost_calm - delta)
 		return
@@ -720,6 +773,7 @@ func _lock(silent := false) -> void:
 	pieces_used += 1
 	next_piece_id += 1
 	pet_moved = false  # 0.21: после этой фигуры кротёнок сделает шаг
+	obst_ticked = false  # 0.22: после этой фигуры — ход лозы и светлячков (и подъём в «Бесконечных глубинах»)
 	var landed: Array = []
 	for c in piece_cells:
 		var x: int = c.x + piece_pos.x
@@ -759,11 +813,18 @@ func _check_lines() -> bool:
 	var bl: Dictionary = Specials.blast(board, clearing_rows, COLS, ROWS, EMPTY)
 	blast_cells = bl.cells
 	blast_bombs = bl.bombs
+	# 0.22: цепи (каскад или взрыв рвут сразу), лёд (два удара), лоза, светлячки — до счёта звеньев
+	var ob: Dictionary = Obstacles.process(board, clearing_rows, blast_cells, blast_bombs, chain >= 1, COLS, ROWS)
+	clear_keep = ob.keep
+	if ob.vine_cut:
+		vine_cut = true
 	for k in Specials.links(blast_bombs.size()):
 		chain += 1
 		if chain == 3:
 			big_chains += 1
 	skill.on_links(self, chain, blast_bombs.size())  # 0.21: шкала умения героя
+	if mode == Endless.MODE:
+		Endless.on_links(self, chain, blast_bombs.size())  # 0.22: закон яруса «Сила друга»
 	var n := clearing_rows.size()
 	var gained: int = LINE_SCORES[mini(n, 4)] * chain
 	var freed := 0
@@ -774,10 +835,18 @@ func _check_lines() -> bool:
 			gone.append(y * COLS + x)
 	gone.append_array(blast_cells)
 	var chest_gone := 0
+	var ff_at := Vector2.ZERO
 	for i in gone:
 		var v: int = board[i]
 		var center := board_pos + Vector2(i % COLS + 0.5, i / COLS + 0.5) * CELL
-		if v == CRYSTAL:
+		if clear_keep.has(i):  # 0.22: лёд треснул / цепь порвалась — клетка остаётся
+			_burst(center, ObstaclesDraw.ICE_COL if v in [Obstacles.ICE, Obstacles.ICE_GEM] else ObstaclesDraw.STEEL, 10, 300.0)
+			continue
+		if v == Obstacles.FIREFLY:
+			ff_at = center
+			_burst(center, ObstaclesDraw.FF_GLOW, 18, 380.0)
+			continue
+		if v == CRYSTAL or Obstacles.is_gem(v):
 			freed += 1
 			last_at = center
 			_burst(center, CRYSTAL_COL, 16, 420.0)
@@ -791,6 +860,10 @@ func _check_lines() -> bool:
 		else:
 			_burst(center, _cell_color(v), 6, 260.0)
 	crystals_left -= freed
+	if ob.ff > 0:
+		collect_ff(ob.ff, ff_at)
+	if ob.cracked > 0 or ob.broken > 0:
+		play("land", 1.6 if ob.cracked > 0 else 0.8, -3.0)
 	if freed > 0 and crystals_left <= 0 and goal == Specials.GOAL_CRYSTALS:
 		juice.on_last_crystal(last_at)  # 0.18: последний кристалл уровня — маленький праздник
 	gained += freed * 150
@@ -835,6 +908,8 @@ func _finish_clear() -> void:
 		lowest = maxi(lowest, i / COLS)
 	# 0.18: кротёнок остаётся на месте, клетки взрыва исчезают вместе с рядами
 	Specials.clear(board, piece_ids, clearing_rows, blast_cells, COLS, EMPTY)
+	Obstacles.restore(board, clear_keep)  # 0.22: треснувший лёд, камень/кристалл без цепи остаются
+	clear_keep = {}
 	blast_cells = []
 	blast_bombs = []
 	# Каскад, «липкая» гравитация (scripts/gravity.gd): клетки одной фигуры (и тайник) держатся
@@ -889,6 +964,10 @@ func goal_done() -> bool:
 			return pet_home
 		Specials.GOAL_CHEST:
 			return chest_open
+		Specials.GOAL_FF:
+			return ff_got >= ff_need
+		Endless.GOAL:
+			return false  # 0.22: забег — до конца поля
 	return crystals_left <= 0
 
 
@@ -905,6 +984,8 @@ func goal_status() -> String:
 			return I18n.t("lose_pet")
 		Specials.GOAL_CHEST:
 			return I18n.t("lose_chest") % [chest_total - chest_left, chest_total]
+		Specials.GOAL_FF:
+			return I18n.t("lose_ff") % [ff_got, ff_need]
 	return I18n.t("lose_crystals") % [crystals_total - crystals_left, crystals_total]
 
 
@@ -919,6 +1000,11 @@ func _after_chain() -> void:
 		return
 	if goal == Specials.GOAL_PET and not pet_moved and PetWalk.game_step(self):
 		return  # 0.21: кротёнок шагнул — осыпание/каскад после шага или победа
+	if not obst_ticked:
+		obst_ticked = true
+		obstacles_turn()  # 0.22: лоза растёт, светлячки перелетают
+		if mode == Endless.MODE and Endless.after_piece(self):
+			return  # 0.22: подъём ряда в «Бесконечных глубинах» — поле переполнено
 	ChestBoost.after_piece(self)  # 0.21: таймер бонусного тайника
 	if goal == Specials.GOAL_PET and pieces_used >= pet_moves:
 		_lose()  # 0.21: запас фигур кончился, кротёнок не дома
@@ -932,6 +1018,49 @@ func _after_chain() -> void:
 ## (add_charge: доля шкалы, округлённая вверх до деления). Возвращает, сколько делений прибавлено.
 func add_skill_charge(k: float) -> int:
 	return skill.add_charge(self, k)
+
+
+## 0.22: поймано n светлячков (очистка ряда, взрыв, подкоп): счёт, надпись, закон яруса «Светлячки».
+func collect_ff(n: int, at := Vector2.ZERO) -> void:
+	if n <= 0:
+		return
+	ff_got += n
+	score += Obstacles.FF_SCORE * n
+	if at == Vector2.ZERO:
+		at = board_pos + Vector2(COLS * CELL / 2.0, 6 * CELL)
+	_popup(I18n.t("ff_caught") if n == 1 else I18n.t("ff_caught_n") % n, Vector2(at.x, at.y - 60), ObstaclesDraw.FF_GLOW, 38)
+	play("crystal", 1.25)
+	if mode == Endless.MODE:
+		Endless.on_ff(self, n)
+
+
+## 0.22: ход препятствий после фигуры (лоза растёт, светлячки перелетают; правила — scripts/obstacles.gd).
+func obstacles_turn() -> void:
+	var st := {"vine_every": vine_every, "vine_timer": vine_timer, "vine_cut": vine_cut, "ff_every": ff_every, "ff_timer": ff_timer}
+	var r: Dictionary = Obstacles.turn(board, piece_ids, st, COLS, ROWS, obst_seed, pieces_used)
+	vine_timer = st.vine_timer if st.has("vine_timer") else 0
+	ff_timer = st.ff_timer if st.has("ff_timer") else 0
+	vine_cut = false
+	if int(r.grew) >= 0:
+		obst_fx.grow(int(r.grew))
+		play("rotate", 0.6, -4.0)
+	for f in r.flew:
+		obst_fx.fly(Vector2(int(f[0]) % COLS, int(f[0]) / COLS), Vector2(int(f[1]) % COLS, int(f[1]) / COLS))
+	if not r.flew.is_empty():
+		play("move", 1.6, -6.0)
+
+
+## 0.22: «Бесконечные глубины» — новый забег (scripts/endless.gd). Её зовёт кнопка на главном экране и screens.open_endless().
+func start_endless() -> void:
+	Endless.start(self)
+
+
+## 0.22: начать заново то, что сейчас идёт: уровень или забег.
+func restart_current() -> void:
+	if mode == Endless.MODE:
+		start_endless()
+	else:
+		start_level(level)
 
 
 func _win() -> void:
@@ -976,14 +1105,18 @@ func _win() -> void:
 
 func _lose() -> void:
 	has_piece = false
-	assist.on_lose(level)
-	var was: int = meta.lantern
-	if Lantern.on_lose(meta, level):  # 0.21: поражение гасит «Фонарь Уха»
-		lantern.on_out(was)
-	if assist.track:
-		_save()
+	if mode == Endless.MODE:
+		Endless.on_lose(self)  # 0.22: итог забега — рекорд, медали, осколки (фонарь и помощь не трогаются)
+	else:
+		assist.on_lose(level)
+		var was: int = meta.lantern
+		if Lantern.on_lose(meta, level):  # 0.21: поражение гасит «Фонарь Уха»
+			lantern.on_out(was)
+		if assist.track:
+			_save()
 	_set_state(State.LOSE)
-	near.on_lose(self)  # 0.21: «почти получилось»
+	if mode != Endless.MODE:
+		near.on_lose(self)  # 0.21: «почти получилось»
 	state_time = -RESULT_BEAT  # 0.17: сначала герой на панели грустит, потом окно поражения
 	play_hero.on_lose()
 	play("gameover")
@@ -1002,8 +1135,8 @@ func step(delta: float) -> void:
 			if state_time > 2.0:
 				go_home()
 		State.PLAYING:
-			if skill.holds():
-				return  # 0.21: прицел приёма / подсказка — фигура стоит
+			if skill.holds() or Endless.holds(self):
+				return  # 0.21: прицел приёма / подсказка — фигура стоит; 0.22: выбор закона яруса
 			if not has_piece:
 				_recover_flow()  # 0.19: не «замерзать» без фигуры
 				return
@@ -1061,6 +1194,7 @@ func _load() -> void:
 	tut.load_from(cfg, max_level)
 	tour.load_from(cfg)  # 0.17: [tour]; нет раздела — экскурсия впереди (и у старых игроков)
 	assist.load_from(cfg)
+	Endless.load_from(self, cfg)  # 0.22: рекорд «Бесконечных глубин»
 	if not cfg.has_section("stats") and total_stars() > 0:
 		assist.gift_given = true  # игрок с прогрессом — не новичок
 	# Подарок игрокам версий до 0.6: осколки за уже пройденное (один раз, пока нет раздела [meta]).
@@ -1108,6 +1242,7 @@ func _save() -> void:
 	tut.save_to(cfg)
 	tour.save_to(cfg)
 	assist.save_to(cfg)
+	Endless.save_to(self, cfg)
 	if home3d:
 		home3d.save_to(cfg)
 	cfg.save(SAVE_PATH)
@@ -1168,6 +1303,8 @@ func _process(delta: float) -> void:
 	skill.update(self, delta)
 	boom_fx.update(delta)
 	lantern.update(delta)  # 0.21
+	obst_fx.update(delta)  # 0.22
+	lift = maxf(0.0, lift - delta * 5.0)
 	var k: float = juice.time_k() if state in [State.PLAYING, State.CLEARING, State.SETTLE] else 1.0
 	step(delta * k)  # 0.18: на ×3+ — короткое замедление
 	_update_effects(delta * k)
@@ -1296,6 +1433,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 				return  # 0.18: полка 2D: тап при отпускании, свайп — соседний кубок
 			if trophy_ui and trophy_ui.tap_home(pos):
 				return
+			if EndlessUI.tap_home(self, pos):
+				return  # 0.22: «Бесконечные глубины»
 			if not assist_ui.tap_home(pos) and not screens.tap_home(pos) and home3d:
 				home3d.touch(idx, pos, true)  # 0.12: мимо кнопок — камера 3D-дома
 			return
@@ -1316,6 +1455,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 			if state_time < 0.0:
 				state_time = 0.0  # 0.17: касание пропускает паузу с реакцией героя
 				return
+			if state == State.LOSE and mode == Endless.MODE and EndlessUI.tap_end(self, pos):
+				return  # 0.22: итог забега
 			if state == State.WIN and ChestBoost.tap_pick(self, pos):
 				return  # 0.21: окно выбора бустера забирает касания
 			if state == State.LOSE and assist_ui.tap_lose(pos):
@@ -1332,6 +1473,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 			if not assist_ui.tap_pause(pos):
 				_pause_menu_tap(pos)
 			return
+	if mode == Endless.MODE and state == State.PLAYING and EndlessUI.tap(self, pos):
+		return  # 0.22: выбор закона яруса
 	if skill.tap(self, pos):  # 0.21: прицел приёма; касание героя с полной шкалой
 		return
 	if tut.on_tap(self, pos):  # 0.9: шаг-пояснение обучения закрывается касанием
@@ -1382,7 +1525,7 @@ func _pause_menu_tap(pos: Vector2) -> void:
 					tour.replay()  # 0.17: и экскурсия по дому — при следующем возвращении домой
 					_save()
 					start_level(1)
-				"restart": start_level(level)
+				"restart": restart_current()  # 0.22: и забег «Бесконечных глубин»
 				"menu": go_home()
 			return
 
@@ -1461,6 +1604,8 @@ func _cell_color(v: int) -> Color:
 		return SpecialsDraw.PET_FUR
 	if v == CHEST:
 		return SpecialsDraw.AMBER
+	if v >= Obstacles.CHAIN:  # 0.22: препятствия
+		return ObstaclesDraw.color_of(v)
 	return GEMS[v]
 
 
@@ -1487,6 +1632,7 @@ func _draw() -> void:
 			if trophy_ui:
 				trophy_ui.draw_home()
 			lantern.draw_home(self)  # 0.21: «Фонарь Уха»
+			EndlessUI.draw_home_button(self)  # 0.22: «Бесконечные глубины»
 			tour.draw(self)  # 0.17: экскурсия по главному экрану — поверх всего
 			if home3d and home3d.load_fade > 0.0:
 				LoadingUI.draw(self, Rect2(0, 0, W, H), home3d.load_fade, 1.0)  # фон загрузки гаснет
@@ -1526,6 +1672,9 @@ func _draw() -> void:
 	if state in [State.PLAYING, State.CLEARING, State.SETTLE]:
 		skill.draw(self)  # 0.21: прицел приёма героя, подсказка
 		tut.draw(self)
+		ObstaclesDraw.draw_tip(self)  # 0.22: подсказка о препятствии на первых фигурах
+		if mode == Endless.MODE:
+			EndlessUI.draw(self)  # 0.22: подъём ряда, выбор закона яруса
 	_draw_overlay()
 
 
@@ -1613,7 +1762,7 @@ func _draw_board() -> void:
 			var v: int = board[y * COLS + x]
 			if v == EMPTY:
 				continue
-			var dy: float = fall_dist[y * COLS + x] * settle_k * settle_k
+			var dy: float = fall_dist[y * COLS + x] * settle_k * settle_k - lift * lift  # 0.22: подъём ряда
 			if v == CHEST:  # 0.18: клетки тайника сливаются в один сундук
 				var i := y * COLS + x
 				SpecialsDraw.draw_chest_cell(self, board_pos + Vector2(x, y - dy) * CELL, CELL,
@@ -1623,8 +1772,12 @@ func _draw_board() -> void:
 			var bp := board_pos + Vector2(x, y - dy) * CELL
 			if v == PET and boom_fx.pet_t < 1.0 and boom_fx.pet_from.x >= 0.0:  # 0.21: плавный шаг кротёнка
 				bp = (board_pos + boom_fx.pet_from * CELL).lerp(bp, boom_fx.pet_t)
+			if v >= Obstacles.CHAIN:  # 0.22: препятствия — с анимацией роста лозы и полёта светлячка
+				ObstaclesDraw.draw_cell(self, bp, CELL, v, obst_fx, y * COLS + x)
+				continue
 			_draw_block(bp, CELL, v)
 	_draw_chest_lock(settle_k)
+	ObstaclesDraw.draw_timers(self)  # 0.22: точки до роста лозы и перелёта светлячков
 	if goal == Specials.GOAL_PET and not pet_home:  # 0.21: норка и подсветка следующего шага
 		SpecialsDraw.draw_door(self, pet_side, pet_door)
 		if state == State.PLAYING:
@@ -1643,6 +1796,8 @@ func _draw_board() -> void:
 			for x in COLS:
 				if board[y * COLS + x] == PET:
 					SpecialsDraw.draw_pet(self, board_pos + Vector2(x, y) * CELL, CELL)
+		for i in clear_keep:  # 0.22: уцелевшие клетки (треснувший лёд, камень без цепи) — поверх вспышки
+			_draw_block(board_pos + Vector2(i % COLS, i / COLS) * CELL, CELL, int(clear_keep[i]))
 
 	if has_piece and state != State.LOSE:
 		for c in piece_cells:
@@ -1668,6 +1823,9 @@ func _draw_chest_lock(settle_k: float) -> void:
 
 
 func _draw_block(p: Vector2, s: float, v: int, glow := false) -> void:
+	if v >= Obstacles.CHAIN:  # 0.22: цепи, лёд, лоза, светлячок
+		ObstaclesDraw.draw_cell(self, p, s, v)
+		return
 	if v == BOMB:
 		SpecialsDraw.draw_bomb(self, p, s)
 		return
@@ -1749,6 +1907,8 @@ func _draw_panel() -> void:
 	var bump := 1.0 + 0.25 * score_bump
 	var val := access.fs(40)
 	var stats := [[I18n.t("panel_score"), str(int(shown_score)), val * bump], [I18n.t("panel_level"), str(level), val], [I18n.t("panel_pieces"), "%d" % pieces_used, val]]
+	if mode == Endless.MODE:  # 0.22: в забеге вместо уровня — рекорд глубины
+		stats[1] = [I18n.t("end_panel_best"), I18n.t("end_m") % maxi(endless_best, Endless.depth(deep)), val]
 	var step_y := 86.0 if access.big else 80.0
 	var sy := y + 104.0
 	for i in stats.size():
@@ -1760,7 +1920,7 @@ func _draw_panel() -> void:
 			draw_string(font, Vector2(panel_x, sy + val + 2), stats[i][1], HORIZONTAL_ALIGNMENT_LEFT, pw, int(stats[i][2]), TEXT)
 	# 0.18: под числом фигур — «до 3 звёзд» (звёздочки и сколько фигур ещё можно)
 	var gy := sy + val + 2.0 + access.fs(24) + 12.0
-	var gh: float = StarGoal.draw(self, panel_x, gy, pw, access.fs(24))
+	var gh: float = StarGoal.draw(self, panel_x, gy, pw, access.fs(24)) if mode != Endless.MODE else 0.0
 	# 0.19: окно для подсказки обучения «Меньше фигур — больше звёзд» — счётчик фигур и строка звёзд
 	star_goal_rect = Rect2(panel_x - 10, sy - lab - 8, pw + 20, gy + 10 - (sy - lab - 8))
 	# 0.17: герой в своём наряде — от последней строки до низа поля
@@ -1787,6 +1947,12 @@ func _draw_goal_panel(y: float, pw: float, lab: int) -> void:
 		draw_colored_polygon(PackedVector2Array([ac + Vector2(pet_dir * 14, 0), ac + Vector2(-pet_dir * 6, -12), ac + Vector2(-pet_dir * 6, 12)]), ACCENT)
 		draw_string(font, Vector2(ax + 22, y + 52), str(left), HORIZONTAL_ALIGNMENT_LEFT, pw - 102, big, Color("#FF4D6D") if left <= 3 else TEXT)
 		draw_string(font, Vector2(ax + 22, y + 74), I18n.t("panel_pet_left"), HORIZONTAL_ALIGNMENT_LEFT, pw - 102, access.fs(18), DIM)
+	elif goal == Specials.GOAL_FF:  # 0.22: поймай светлячков
+		draw_string(font, Vector2(panel_x, y), I18n.t("panel_ff"), HORIZONTAL_ALIGNMENT_LEFT, pw, lab, DIM)
+		ObstaclesDraw.ff_icon(self, Vector2(panel_x + 22, y + 40), 56)
+		draw_string(font, Vector2(panel_x + 56, y + 52), "%d/%d" % [mini(ff_got, ff_need), ff_need], HORIZONTAL_ALIGNMENT_LEFT, pw - 56, big, ObstaclesDraw.FF_GLOW)
+	elif goal == Endless.GOAL:  # 0.22: «Бесконечные глубины» — глубина и подъём
+		EndlessUI.draw_panel(self, y, pw, lab)
 	else:
 		draw_string(font, Vector2(panel_x, y), I18n.t("panel_chest"), HORIZONTAL_ALIGNMENT_LEFT, pw, lab, DIM)
 		SpecialsDraw.chest_icon(self, Vector2(panel_x + 22, y + 38), 50, chest_open)
@@ -1904,6 +2070,8 @@ func _draw_overlay() -> void:
 				trophy_ui.draw_win()
 			lantern.draw_win(self)  # 0.21: фонарь у героя; выбор бустера из тайника-цели — поверх
 			ChestBoost.draw_pick(self)
+		State.LOSE when mode == Endless.MODE:
+			EndlessUI.draw_lose(self)  # 0.22: итог забега — глубина против рекорда, медали
 		State.LOSE:
 			if assist_ui.offers(level):
 				assist_ui.draw_lose()

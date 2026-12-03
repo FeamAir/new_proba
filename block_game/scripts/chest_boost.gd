@@ -17,6 +17,7 @@ extends RefCounted
 const Specials := preload("res://scripts/specials.gd")
 const Gravity := preload("res://scripts/gravity.gd")
 const I18n := preload("res://scripts/i18n.gd")
+const Obstacles := preload("res://scripts/obstacles.gd")  # 0.22
 
 const KINDS := ["bomb", "sticks", "skill", "calm"]
 const TIMER := 8          # фигур на открытие бонусного тайника
@@ -95,8 +96,14 @@ static func hand_blast(g, cells: Array) -> bool:
 	c0 = Vector2i(clampi(c0.x, 0, g.COLS - 1), clampi(c0.y, 0, g.ROWS - 1))
 	var bl: Dictionary = Specials.blast(g.board, [], g.COLS, g.ROWS, g.EMPTY, [c0])
 	var t: Dictionary = Specials.tally(g.board, [], bl.cells, g.COLS)
+	# 0.22: взрыв рвёт цепи, раскалывает лёд, срезает лозу, ловит светлячков (scripts/obstacles.gd)
+	var ob: Dictionary = Obstacles.process(g.board, [], bl.cells, bl.bombs, false, g.COLS, g.ROWS)
 	g.blast_bombs = bl.bombs
-	g.crystals_left -= t.crystals
+	g.crystals_left -= t.crystals + ob.gems
+	if ob.ff > 0:
+		g.collect_ff(ob.ff)
+	if ob.vine_cut:
+		g.vine_cut = true
 	for i in bl.cells:
 		var v: int = g.board[i]
 		if v == g.CRYSTAL:
@@ -108,6 +115,7 @@ static func hand_blast(g, cells: Array) -> bool:
 		if g.chest_left <= 0 and not g.chest_frozen:
 			g._on_chest_open()
 	Specials.clear(g.board, g.piece_ids, [], bl.cells, g.COLS, g.EMPTY)
+	Obstacles.restore(g.board, ob.keep)
 	g.blast_bombs = []
 	var fall := Gravity.settle(g.board, g.piece_ids, g.COLS, g.ROWS, g.EMPTY, Specials.LOOSE, int(t.low) if int(t.low) >= 0 else -1)
 	for i in fall.size():

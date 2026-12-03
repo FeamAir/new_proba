@@ -30,20 +30,22 @@ const PET := 10
 const CHEST := 11
 ## Номер «фигуры» у клеток тайника (держатся вместе). Игровые фигуры нумеруются с 1, робот — с 1000000.
 const CHEST_ID := 900000
-## Отдельные клетки (падают поодиночке): камень, кристалл, бомба, кротёнок.
-const LOOSE := [STONE, CRYSTAL, BOMB, PET]
+## Отдельные клетки (падают поодиночке): камень, кристалл, бомба, кротёнок;
+## 0.22: и препятствия (scripts/obstacles.gd: 12 — камень в цепях … 19 — светлячок).
+const LOOSE := [STONE, CRYSTAL, BOMB, PET, 12, 13, 14, 15, 16, 17, 18, 19]
 const CHEST_MIN := 3
 const CHEST_MAX := 5
 ## Цели уровня
 const GOAL_CRYSTALS := "crystals"
 const GOAL_PET := "pet"
 const GOAL_CHEST := "chest"
+const GOAL_FF := "fireflies"  # 0.22: поймай светлячков (scripts/obstacles.gd)
 
 
 ## Цель уровня по строке таблицы.
 static func goal_of(p: Dictionary) -> String:
 	var gl := str(p.get("goal", GOAL_CRYSTALS))
-	return gl if gl in [GOAL_PET, GOAL_CHEST] else GOAL_CRYSTALS
+	return gl if gl in [GOAL_PET, GOAL_CHEST, GOAL_FF] else GOAL_CRYSTALS
 
 
 ## Зерно отдельного потока случайных чисел для новинок (не трогает прежний генератор раскладки).
@@ -352,21 +354,28 @@ static func clear(board, ids, rows_list: Array, blast_cells: Array, cols: int, e
 
 
 ## Мгновенный розыгрыш всей цепочки (для робота) с бомбами, кротёнком и тайником.
-## Возвращает {"crystals", "lines", "chain", "chest" (клеток тайника исчезло), "bombs" (взрывов)}.
+## Возвращает {"crystals", "lines", "chain", "chest" (клеток тайника исчезло), "bombs" (взрывов);
+## 0.22: "ff" (поймано светлячков), "vine_cut" (задета лоза)}. Цепи и лёд — scripts/obstacles.gd.
 static func resolve(board, ids, cols: int, rows: int, empty: int, all_fall := false) -> Dictionary:
 	const Gravity := preload("res://scripts/gravity.gd")
-	var r := {"crystals": 0, "lines": 0, "chain": 0, "chest": 0, "bombs": 0}
+	const Obstacles := preload("res://scripts/obstacles.gd")
+	var r := {"crystals": 0, "lines": 0, "chain": 0, "chest": 0, "bombs": 0, "ff": 0, "vine_cut": false}
 	while true:
 		var full: Array = Gravity.full_rows(board, cols, rows, empty)
 		if full.is_empty():
 			break
 		r.lines += full.size()
 		var bl: Dictionary = blast(board, full, cols, rows, empty)
+		# 0.22: цепи, лёд, лоза, светлячки — уцелевшие клетки возвращаются после очистки
+		var ob: Dictionary = Obstacles.process(board, full, bl.cells, bl.bombs, r.chain >= 1, cols, rows)
 		r.chain += links(bl.bombs.size())
 		var t := tally(board, full, bl.cells, cols)
-		r.crystals += t.crystals
+		r.crystals += t.crystals + ob.gems
 		r.chest += t.chest
 		r.bombs += bl.bombs.size()
+		r.ff += ob.ff
+		r.vine_cut = r.vine_cut or ob.vine_cut
 		clear(board, ids, full, bl.cells, cols, empty)
+		Obstacles.restore(board, ob.keep)
 		Gravity.settle(board, ids, cols, rows, empty, LOOSE, -1 if all_fall else int(t.low))
 	return r

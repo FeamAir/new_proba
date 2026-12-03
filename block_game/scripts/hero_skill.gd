@@ -37,6 +37,7 @@ const Gravity := preload("res://scripts/gravity.gd")
 const Specials := preload("res://scripts/specials.gd")
 const Tutorial := preload("res://scripts/tutorial.gd")
 const PetWalk := preload("res://scripts/pet_walk.gd")
+const Obstacles := preload("res://scripts/obstacles.gd")  # 0.22: подкоп и препятствия
 
 const MAX := 10             # делений в шкале
 ## Делений за звено очистки: line — простая очистка (звено ×1), x2 — звено каскада ×2,
@@ -391,9 +392,20 @@ func _do_dig(g, x: int) -> void:
 	var freed := 0
 	var lowest := 0
 	var last_at := Vector2.ZERO
+	# 0.22: подкоп бьёт, как взрыв: цепь рвётся сразу, лёд трескается (клетка остаётся), лоза исчезает, светлячок пойман
+	var ob: Dictionary = Obstacles.hit_cells(g.board, cells, g.COLS, g.ROWS)
+	if ob.ff > 0:
+		g.collect_ff(ob.ff)
+	if ob.vine_cut:
+		g.vine_cut = true
 	for i in cells:
 		var at: Vector2 = g.board_pos + Vector2(i % g.COLS + 0.5, i / g.COLS + 0.5) * g.CELL
-		if g.board[i] == g.CRYSTAL:
+		if ob.keep.has(i):
+			g.board[i] = ob.keep[i]
+			g._burst(at, g._cell_color(g.board[i]), 10, 300.0)
+			lowest = maxi(lowest, i / g.COLS)
+			continue
+		if g.board[i] == g.CRYSTAL or Obstacles.is_gem(g.board[i]):
 			freed += 1
 			last_at = at
 			g._burst(at, g.CRYSTAL_COL, 16, 420.0)
