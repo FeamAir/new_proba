@@ -286,7 +286,7 @@ func _test_shelf_3d() -> void:
 	print("— полка кубков 3D: обзор от первого лица (поворот «головы»)")
 	g.meta = _fresh("owl", 100)
 	g.max_level = 41
-	g.meta.trophy_seen = 4
+	g.meta.gem_seen = 4
 	var h = g.home3d
 	h.set_quality("high", true)
 	g.go_home()
@@ -463,7 +463,7 @@ func _test_shelf_2d() -> void:
 	h.set_quality("2d", true)
 	g.meta = _fresh("puppy", 100)
 	g.max_level = 31
-	g.meta.trophy_seen = 3
+	g.meta.gem_seen = 3
 	g.go_home()
 	var tu = g.trophy_ui
 	tu.open_panel()

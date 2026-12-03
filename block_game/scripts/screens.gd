@@ -14,6 +14,8 @@ const Rarity := preload("res://scripts/rarity.gd")
 const Swipe := preload("res://scripts/swipe.gd")
 const SpecialsDraw := preload("res://scripts/specials_draw.gd")  # 0.18: значки новых целей на карте
 const Levels := preload("res://scripts/levels.gd")
+const Trophies := preload("res://scripts/trophies.gd")  # 0.22: силуэт короны следующей главы на карте
+const Chapters := preload("res://scripts/chapters.gd")  # 0.22: главы (подписи «Дом» и карты, «скоро»)
 const LoadingUI := preload("res://scripts/loading_ui.gd")  # 0.19: экран загрузки дома в окне сцены гардероба
 const StarGoal := preload("res://scripts/star_goal.gd")  # 0.19: строка «★★★ — за N фигур» на экране победы
 ## 0.18: первая карточка каждой вкладки вещей — «ничего» (у окраски — «Родной окрас»): снять вещь слота
@@ -439,13 +441,17 @@ func draw_home() -> void:
 	var by := H - 410.0  # 0.9: под «Играть» — цель «До следующей вещи» (assist_ui.gd)
 	g.draw_polygon(PackedVector2Array([Vector2(0, by - 60), Vector2(g.W, by - 60), Vector2(g.W, H), Vector2(0, H)]),
 		PackedColorArray([Color(0.04, 0.02, 0.1, 0), Color(0.04, 0.02, 0.1, 0), Color(0.04, 0.02, 0.1, 0.9), Color(0.04, 0.02, 0.1, 0.9)]))
-	var hall: Dictionary = Meta.hall(g.max_level)
-	var label := I18n.t("home_depth") % [Meta.hall_name(Meta.hall_index(g.max_level)), Meta.depth(g.max_level)]
-	var lw: float = g.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 48.0
+	# 0.22: зал по главам (Chapters.hall_title); все готовые уровни пройдены — «Глава N — скоро»
+	var wait := Chapters.is_content_end(g.max_level)
+	var gh := Chapters.hall_of(g.max_level)
+	var label := I18n.t("chapter_soon_label") % Chapters.chapter_of(g.max_level) if wait \
+		else I18n.t("home_depth") % [Chapters.hall_title(gh), Meta.depth(g.max_level)]
+	var lfs := fit_size(label, g.W - 100.0, 26)
+	var lw: float = g.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x + 48.0
 	var lr := Rect2((g.W - lw) / 2.0, by - 6, lw, 44)
 	_pill(lr, Color(0.08, 0.04, 0.16, 0.85))
-	g.draw_circle(lr.position + Vector2(22, 22), 7, hall.col, true, -1.0, true)
-	_ctext(g.W / 2.0 + 8, by + 26, label, 26, g.TEXT, lw)
+	g.draw_circle(lr.position + Vector2(22, 22), 7, g.ACCENT if wait else Chapters.gem_color(gh), true, -1.0, true)
+	_ctext(g.W / 2.0 + 8, by + 26, label, lfs, g.TEXT, lw)
 	var pr: Rect2 = L.play
 	var pulse := 1.0 + 0.03 * sin(g.t_total * 4.0)
 	var pb := Rect2(pr.get_center() - pr.size * pulse / 2.0, pr.size * pulse)
@@ -454,7 +460,8 @@ func draw_home() -> void:
 	g._rbox(pb, g.ACCENT, 36)
 	g._rbox(Rect2(pb.position + Vector2(8, 6), Vector2(pb.size.x - 16, pb.size.y * 0.4)), Color(1, 1, 1, 0.14), 30)
 	_ctext(g.W / 2.0, pr.position.y + 70, I18n.t("play"), 56, DARK_TEXT)
-	_ctext(g.W / 2.0, pr.position.y + 108, I18n.t("level_n") % g.max_level, 28, Color("#5A3A10"))
+	var sub := I18n.t("chapter_soon_play") if wait else I18n.t("level_n") % g.max_level
+	_ctext(g.W / 2.0, pr.position.y + 108, sub, fit_size(sub, pr.size.x - 40, 28), Color("#5A3A10"))
 	# 0.15: три кнопки: Карта, Украсить, Гардероб (значок сверху, подпись снизу)
 	var bw: float = (g.W - 40.0 - 2 * 12.0) / 3.0
 	var names := ["map", "decorate", "wardrobe"]
@@ -523,7 +530,7 @@ func tap_home(pos: Vector2) -> bool:
 		return true
 	if rects.get("play", Rect2()).has_point(pos):
 		g.play("click")
-		g.start_level(g.max_level)
+		g.play_next()  # 0.22: все готовые уровни пройдены — «Новая глава скоро»
 	elif rects.get("map", Rect2()).has_point(pos):
 		g.play("click")
 		open_map()
@@ -1324,7 +1331,7 @@ func tap_card(id: String, kind: String) -> void:
 # ---------- Карта ----------
 
 func node_y(n: int) -> float:
-	var h := Meta.hall_index(n)
+	var h := Chapters.hall_of(n) - 1  # 0.22: залы всех глав подряд
 	var i := n - 1 - h * Meta.HALL_SIZE
 	return MAP_TOP + h * (Meta.HALL_SIZE * NODE_GAP + HALL_HEAD) + HALL_HEAD + i * NODE_GAP
 
@@ -1337,12 +1344,21 @@ func hall_top(h: int) -> float:
 	return MAP_TOP + h * (Meta.HALL_SIZE * NODE_GAP + HALL_HEAD)
 
 
+## 0.22: последняя точка на карте — последний готовый уровень (дальше полоса «Новая глава скоро»)
 func map_last() -> int:
-	return maxi(Meta.LAST_LEVEL + 3, g.max_level + 2)
+	return maxi(1, Chapters.last_level())
+
+
+## 0.22: залов с уровнями на карте (последняя полоса после них — следующая глава «скоро»)
+func map_halls() -> int:
+	return int(ceil(Chapters.last_level() / float(Meta.HALL_SIZE)))
+
+
+const SOON_H := 420.0
 
 
 func _clamp_scroll() -> void:
-	var content := node_y(map_last()) + 260.0
+	var content := hall_top(map_halls()) + SOON_H + 60.0
 	map_scroll = clampf(map_scroll, 0.0, maxf(0.0, content - g.H))
 	if map_scroll <= 0.0 or map_scroll >= content - g.H:
 		map_vel = 0.0
@@ -1361,13 +1377,14 @@ func draw_map() -> void:
 	var H: float = g.H
 	var off := -map_scroll
 	var last := map_last()
-	# полосы залов
-	for h in Meta.HALLS.size():
+	# полосы залов (0.22: залы всех готовых глав; последняя полоса — следующая глава «скоро»)
+	var halls := map_halls()
+	for h in halls + 1:
 		var y0 := hall_top(h) + off
-		var y1 := (hall_top(h + 1) if h < Meta.HALL_COUNT else node_y(last) + 300.0) + off
+		var y1 := (hall_top(h + 1) if h < halls else hall_top(h) + SOON_H) + off
 		if y1 < 0 or y0 > H:
 			continue
-		var col: Color = Meta.HALLS[h].col
+		var col: Color = Chapters.gem_color(h + 1) if h < halls else Meta.HALLS[Meta.HALL_COUNT].col
 		g.draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(g.W, y0), Vector2(g.W, y1), Vector2(0, y1)]),
 			PackedColorArray([Color(col, 0.16), Color(col, 0.16), Color(col, 0.04), Color(col, 0.04)]))
 		# кристаллы по краям зала
@@ -1386,7 +1403,7 @@ func draw_map() -> void:
 		if maxf(a.y, b.y) < -60 or minf(a.y, b.y) > H + 60:
 			continue
 		var lit: bool = n + 1 <= g.max_level
-		var col: Color = Meta.hall(n + 1).col
+		var col: Color = Chapters.gem_color(Chapters.hall_of(n + 1))
 		var pts := PackedVector2Array()
 		var c1 := a + Vector2(0, NODE_GAP * 0.45)
 		var c2 := b - Vector2(0, NODE_GAP * 0.45)
@@ -1400,24 +1417,36 @@ func draw_map() -> void:
 			for i in range(0, 13, 2):
 				g.draw_circle(pts[i], 5, Color("#3A2D5C"), true, -1.0, true)
 	# заголовки залов — поверх тропы
-	for h in Meta.HALLS.size():
+	for h in halls + 1:
 		var y0 := hall_top(h) + off
 		if y0 + 140 < 0 or y0 > H:
 			continue
-		var col: Color = Meta.HALLS[h].col
 		var first := h * Meta.HALL_SIZE + 1
-		var sub := I18n.t("map_range") % [Meta.depth(first), Meta.depth(first + Meta.HALL_SIZE - 1)] if h < Meta.HALL_COUNT else I18n.t("map_below") % Meta.depth(Meta.LAST_LEVEL + 1)
-		if h == Meta.HALL_COUNT and g.max_level <= Meta.LAST_LEVEL:
-			sub = I18n.t("map_locked") % Meta.LAST_LEVEL
+		var col: Color
+		var title: String
+		var sub: String
+		if h < halls:
+			col = Chapters.gem_color(h + 1)
+			title = Chapters.hall_title(h + 1)
+			sub = I18n.t("map_range") % [Meta.depth(first), Meta.depth(first + Meta.HALL_SIZE - 1)]
+			if h % Chapters.HALLS_PER_CHAPTER == 0:
+				sub = Chapters.chapter_title(Chapters.chapter_of_hall(h + 1)) + " · " + sub
+		else:
+			col = Meta.HALLS[Meta.HALL_COUNT].col
+			title = I18n.t("chapter_n") % Chapters.chapter_of(first)
+			sub = I18n.t("chapter_soon_play")
 		g._rbox(Rect2(70, y0 + 30, 580, 110), Color(0.06, 0.035, 0.13, 0.85), 30)
-		_shadow_text(g.W / 2.0, y0 + 80, Meta.hall_name(h), 44, col)
-		_ctext(g.W / 2.0, y0 + 122, sub, 26, g.DIM)
+		_shadow_text(g.W / 2.0, y0 + 80, title, fit_size(title, 540, 44), col)
+		_ctext(g.W / 2.0, y0 + 122, sub, fit_size(sub, 540, 26), g.DIM)
+		if h == halls:
+			# 0.22: следующая глава ещё копается — силуэт короны с пустыми гнёздами
+			Trophies.draw_crown(g, Chapters.chapter_of(first), 0, Vector2(g.W / 2.0, y0 + 270), 150, g.t_total, true, Color(0.75, 0.72, 1.0, 0.22))
 	# точки уровней
 	for n in range(1, last + 1):
 		var c := Vector2(node_x(n), node_y(n) + off)
 		if c.y < -80 or c.y > H + 80:
 			continue
-		var col: Color = Meta.hall(n).col
+		var col: Color = Chapters.gem_color(Chapters.hall_of(n))
 		var r := Rect2(c - Vector2(56, 56), Vector2(112, 112))
 		if n == g.max_level:
 			var pulse := 0.5 + 0.5 * sin(g.t_total * 3.0)
@@ -1450,12 +1479,15 @@ func draw_map() -> void:
 	_text(Vector2(132, 84), I18n.t("map"), 46, g.TEXT)
 	_counters(g.W - 20, 40)
 	# глубина текущего уровня
-	var hall: Dictionary = Meta.hall(g.max_level)
-	var label := I18n.t("map_depth") % [Meta.depth(g.max_level), Meta.hall_name(Meta.hall_index(g.max_level))]
-	var lw: float = g.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 50.0
+	var wait := Chapters.is_content_end(g.max_level)
+	var gh := Chapters.hall_of(mini(g.max_level, Chapters.last_level()))
+	var label := I18n.t("chapter_soon_label") % Chapters.chapter_of(g.max_level) if wait \
+		else I18n.t("map_depth") % [Meta.depth(g.max_level), Chapters.hall_title(gh)]
+	var lfs := fit_size(label, g.W - 90.0, 28)
+	var lw: float = g.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x + 50.0
 	var lr := Rect2((g.W - lw) / 2.0, H - 84, lw, 56)
 	_pill(lr, Color(0.06, 0.03, 0.12, 0.92))
-	_ctext(g.W / 2.0, H - 46, label, 28, hall.col, lw)
+	_ctext(g.W / 2.0, H - 46, label, lfs, g.ACCENT if wait else Chapters.gem_color(gh), lw)
 
 
 func _gem(c: Vector2, r: float, col: Color) -> void:
@@ -1499,7 +1531,7 @@ func map_up(idx: int, pos: Vector2) -> void:
 	for n in range(1, g.max_level + 1):
 		if rects.get("lvl_%d" % n, Rect2()).has_point(pos):
 			g.play("click")
-			g.start_level(n)
+			g.play_level(n)
 			return
 
 
@@ -1575,7 +1607,7 @@ func tap_end(pos: Vector2) -> void:
 		return
 	if rects.get("next", Rect2()).has_point(pos):
 		g.play("click")
-		g.start_level(g.level + 1)
+		g.play_level(g.level + 1)  # 0.22: после последнего готового уровня — «Новая глава скоро»
 	elif rects.get("retry", Rect2()).has_point(pos):
 		g.play("click")
 		g.start_level(g.level)

@@ -26,6 +26,7 @@ extends "res://scripts/home3d/kit.gd"
 
 const HeroCard := preload("res://scripts/home3d/hero_card.gd")
 const TrophyShelf := preload("res://scripts/home3d/trophy_shelf.gd")
+const Chapters := preload("res://scripts/chapters.gd")
 const OrbitCam := preload("res://scripts/home3d/orbit_camera.gd")
 const Meta := preload("res://scripts/meta.gd")
 const Catalog := preload("res://scripts/decor_catalog.gd")
@@ -102,9 +103,12 @@ const LOOK_D := 1.25
 ## Глаза чуть выше середины полки: полка — посередине между подписью сверху и кнопками снизу
 const LOOK_EYE := 0.05
 const LOOK_D_MIN := 0.75
-## Полученные кубки (номера залов) и ещё не «появившиеся» (показ при возвращении домой)
+## Полученные самоцветы (0.22: сквозные номера залов; до 0.22 — кубки) и ещё не «появившиеся»
+## (показ при возвращении домой). На полке — короны глав с этими самоцветами (scripts/home3d/trophy_shelf.gd).
 var trophies_done: Array = []
 var trophies_hidden: Array = []
+## 0.22: медаль «Ветеран» на полке: сколько уровней игрок прошёл до 0.22 (0 — нет медали)
+var veteran := 0
 ## Яркость кубков в этой комнате (кубки светятся сами, без ламп)
 var trophy_light := 1.0
 
@@ -550,6 +554,7 @@ func _build_shelf() -> void:
 	shelf.rotation.y = shelf_def.yaw
 	shelf.setup(shelf_def, trophies_done, high)
 	shelf.hidden = trophies_hidden.duplicate()
+	shelf.veteran = veteran
 	add_child(shelf)
 	shelf.build_frame()  # кубки — следующим шагом (_step_shelf_fill)
 
@@ -562,7 +567,14 @@ func set_trophies(done: Array, hidden_: Array) -> void:
 		shelf.set_done(done, hidden_)
 
 
-## Показ: кубки появляются с блеском, камера подлетает к полке
+## 0.22: медаль «Ветеран» на полке (0 — нет)
+func set_veteran(n: int) -> void:
+	veteran = n
+	if shelf:
+		shelf.set_veteran(n)
+
+
+## Показ: самоцветы встают в короны с блеском, камера подлетает к полке
 func reveal_trophies(halls: Array) -> void:
 	if shelf == null:
 		return
@@ -570,6 +582,11 @@ func reveal_trophies(halls: Array) -> void:
 		trophies_hidden.erase(n)
 	shelf.reveal(halls)
 	focus_shelf()
+	# 0.22: взгляд — к короне, куда встают новые самоцветы (она может стоять с краю полки)
+	if not halls.is_empty():
+		var slot: int = shelf.slot_of_chapter(Chapters.chapter_of_hall(halls[halls.size() - 1]))
+		if slot > 0:
+			cam.look_toward(shelf.slot_center(slot))
 
 
 ## 0.18: обзор полки от первого лица: камера встаёт перед серединой полки и смотрит на неё
