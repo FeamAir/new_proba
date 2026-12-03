@@ -54,6 +54,7 @@ func _process(_d: float) -> bool:
 
 
 func _run() -> void:
+	g.level_override = {"guardian": "off"}  # 0.23: на 10-х уровнях залов — бой со стражем; здесь проверяется таблица
 	g.tut.enabled = false
 	g.assist.track = false
 	g.meta.lantern = 0
@@ -349,7 +350,7 @@ func _test_bot_sample() -> void:
 		for k in 5:
 			seed(22000 + n * 31 + k)
 			g.meta.lantern = 0
-			g.level_override = {}
+			g.level_override = {"guardian": "off"}  # 0.23: раскладки таблицы — без боя стража (test_v023_guardian.gd)
 			g.start_level(n)
 			var r: Dictionary = bot._play(200)
 			if r.win:

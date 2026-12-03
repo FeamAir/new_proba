@@ -63,6 +63,7 @@ func _finish() -> void:
 
 
 func _run() -> void:
+	g.level_override = {"guardian": "off"}  # 0.23: на 10-х уровнях залов — бой со стражем; здесь проверяется таблица
 	I18n.set_lang("ru")
 	g.tut.enabled = false
 	g.assist.track = false
