@@ -355,11 +355,12 @@ static func clear(board, ids, rows_list: Array, blast_cells: Array, cols: int, e
 
 ## Мгновенный розыгрыш всей цепочки (для робота) с бомбами, кротёнком и тайником.
 ## Возвращает {"crystals", "lines", "chain", "chest" (клеток тайника исчезло), "bombs" (взрывов);
-## 0.22: "ff" (поймано светлячков), "vine_cut" (задета лоза)}. Цепи и лёд — scripts/obstacles.gd.
+## 0.22: "ff" (поймано светлячков), "vine_cut" (задета лоза); 0.23: "dmg" (урон стражу зала, scripts/guardian.gd)}. Цепи и лёд — scripts/obstacles.gd.
 static func resolve(board, ids, cols: int, rows: int, empty: int, all_fall := false) -> Dictionary:
 	const Gravity := preload("res://scripts/gravity.gd")
 	const Obstacles := preload("res://scripts/obstacles.gd")
-	var r := {"crystals": 0, "lines": 0, "chain": 0, "chest": 0, "bombs": 0, "ff": 0, "vine_cut": false}
+	const Guardian := preload("res://scripts/guardian.gd")
+	var r := {"crystals": 0, "lines": 0, "chain": 0, "chest": 0, "bombs": 0, "ff": 0, "vine_cut": false, "dmg": 0}
 	while true:
 		var full: Array = Gravity.full_rows(board, cols, rows, empty)
 		if full.is_empty():
@@ -374,6 +375,7 @@ static func resolve(board, ids, cols: int, rows: int, empty: int, all_fall := fa
 		r.chest += t.chest
 		r.bombs += bl.bombs.size()
 		r.ff += ob.ff
+		r.dmg += Guardian.damage(full.size(), r.chain, bl.bombs.size(), t.crystals + ob.gems + ob.ff)  # 0.23: урон стражу зала
 		r.vine_cut = r.vine_cut or ob.vine_cut
 		clear(board, ids, full, bl.cells, cols, empty)
 		Obstacles.restore(board, ob.keep)

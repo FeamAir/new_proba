@@ -38,6 +38,7 @@ const Specials := preload("res://scripts/specials.gd")
 const Tutorial := preload("res://scripts/tutorial.gd")
 const PetWalk := preload("res://scripts/pet_walk.gd")
 const Obstacles := preload("res://scripts/obstacles.gd")  # 0.22: подкоп и препятствия
+const Guardian := preload("res://scripts/guardian.gd")  # 0.23: приём бьёт стража зала
 
 const MAX := 10             # делений в шкале
 ## Делений за звено очистки: line — простая очистка (звено ×1), x2 — звено каскада ×2,
@@ -347,6 +348,7 @@ func confirm(g) -> bool:
 	pick = null
 	g.skill_charge = 0
 	used += 1
+	Guardian.on_skill(g)  # 0.23: любой приём — урон стражу (Guardian.SKILL_DMG)
 	match kind:
 		"sight":
 			_do_sight(g, int(t))

@@ -755,6 +755,10 @@ const STR := {
 }
 
 
+## 0.23: тексты «Стража зала» — в своём файле.
+const STR_023_GUARD := preload("res://scripts/guardian_text.gd").STR
+
+
 ## Строка на текущем языке; нет перевода — английская; нет и её — сам ключ.
 static func has(key: String) -> bool:
 	return has_in(DEFAULT, key)
@@ -763,7 +767,8 @@ static func has(key: String) -> bool:
 ## Словари языка l: основной и блоки версий (0.15, 0.16, 0.17, 0.18, 0.18 «праздник каскада», 0.19 «звёзды», 0.21 «умение героя», 0.22 «короны»)
 static func _dicts(l: String) -> Array:
 	return [STR.get(l, {}), STR_015.get(l, {}), STR_016.get(l, {}), STR_017_TOUR.get(l, {}), STR_018.get(l, {}), STR_018_FUN.get(l, {}), STR_018_GOALS.get(l, {}), STR_PRIVACY.get(l, {}), STR_019_STARS.get(l, {}), STR_021_SKILL.get(l, {}), STR_021_GOALS.get(l, {}),
-		STR_022_DEPTHS.get(l, {}), STR_022_CROWNS.get(l, {})]
+		STR_022_DEPTHS.get(l, {}), STR_022_CROWNS.get(l, {}),
+		STR_023_GUARD.get(l, {})]  # 0.23: «Страж зала» (scripts/guardian_text.gd)
 
 
 ## Есть ли ключ в языке l (в основном словаре или в блоках версий)

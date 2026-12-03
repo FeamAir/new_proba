@@ -11,6 +11,7 @@ extends RefCounted
 const I18n := preload("res://scripts/i18n.gd")
 const HeroSay := preload("res://scripts/hero_say.gd")
 const Specials := preload("res://scripts/specials.gd")
+const Guardian := preload("res://scripts/guardian.gd")  # 0.23: «Страж зала»
 
 const CLOSE_CRYSTALS := 2   # не хватило не больше 2 кристаллов
 const CLOSE_PART := 0.2     # ... или не больше 20% цели
@@ -45,6 +46,8 @@ func info(g) -> Dictionary:
 			return measure(g.goal, g.chest_left, g.chest_total)
 		Specials.GOAL_FF:  # 0.22: светлячки
 			return measure(g.goal, int(g.ff_need) - int(g.ff_got), int(g.ff_need))
+		Guardian.GOAL:  # 0.23: здоровье стража
+			return measure(g.goal, int(g.guard.get("hp", 0)), int(g.guard.get("max", 1)))
 	return measure(Specials.GOAL_CRYSTALS, g.crystals_left, g.crystals_total)
 
 
@@ -67,6 +70,8 @@ static func headline(inf: Dictionary) -> String:
 			return I18n.t("near_chest") % [n, I18n.forms("near_cell_forms", n)]
 		Specials.GOAL_FF:
 			return I18n.t("near_ff") % [n, I18n.forms("near_ff_forms", n)]
+		Guardian.GOAL:
+			return I18n.t("near_guard") % [n, I18n.forms("near_hit_forms", n)]
 	return I18n.t("near_crystals") % [n, I18n.forms("near_crystal_forms", n)]
 
 

@@ -1,0 +1,356 @@
+extends RefCounted
+## 0.23: «Страж зала» — бой с хранителем на 10-м уровне каждого зала (10, 20, …, 200). Описание — docs/guardian_0_23.md.
+## Правила здесь (общие для игры game.gd и робота tools/level_bot.gd); рисунок и анимации — scripts/guardian_draw.gd.
+##
+## У каждой главы свой страж: Глава 1 — «Каменный краб» (crab), Глава 2 — «Лозняк» (vine). Он сидит над полем, у него
+## полоска здоровья (hp). Цель уровня — довести здоровье стража до нуля (обычная цель уровня заменяется; раскладка
+## камня, кристаллов и препятствий — та же строка таблицы levels.gd / levels_ch2.gd).
+##
+## Урон (damage):
+##   звено очистки — рядов × номер звена (простая очистка ряда — 1, каскад ×2 — по 2 за ряд, ×3 — по 3 …);
+##   каждый взрыв бомбы — BOMB_DMG; освобождённый кристалл и пойманный светлячок — GEM_DMG;
+##   приём героя (любой, hero_skill.gd confirm) — SKILL_DMG.
+## Удары стража (after_piece): раз в every фигур. За WARN фигуры до удара страж «готовит» удар — над полем
+## подсвечена цель (колонки, нижний ряд или клетки), на страже — отсчёт фигур. Игрок может:
+##   сбить удар — нанести за время подготовки не меньше need урона (каскад, двойная линия, бомба, приём героя):
+##   удар отменяется, отсчёт начинается заново;
+##   убрать цель — клетки «Инея», которые очищены до удара, не замерзают; камень и побег не падают в колонку,
+##   если от этого закрылся бы ряд.
+## Удары по главам:
+##   crab: rocks — «Камнепад»: по камню на верх двух соседних колонок; wall — «Каменный вал»: снизу поднимается ряд
+##         камня с двумя дырами (всё поле на ряд вверх; если верхний ряд занят — поражение, как в «Бесконечных глубинах»);
+##   vine: sprouts — «Побеги»: по ростку лозы на верх двух соседних колонок (лоза растёт по правилам obstacles.gd);
+##         frost — «Иней»: три верхние клетки стопки становятся льдом (кристалл — кристаллом во льду).
+## Состояние боя — словарь game.gd guard (простые значения), «Совиное время» снимает и возвращает его вместе с полем.
+## Старые сохранения: пройденные уровни 10, 20, … остаются пройденными (бой — только при новой игре уровня).
+
+const Obstacles := preload("res://scripts/obstacles.gd")
+const I18n := preload("res://scripts/i18n.gd")
+
+const GOAL := "guardian"
+const HALL := 10
+## Страж каждой главы (по порядку глав). Новая глава — новый страж здесь и рисунок в guardian_draw.gd.
+const BY_CHAPTER := ["crab", "vine"]
+const ATTACKS := {"crab": ["rocks", "wall"], "vine": ["sprouts", "frost"]}
+const WARN := 2            # за сколько фигур до удара видна цель
+const BOMB_DMG := 2
+const GEM_DMG := 1
+const SKILL_DMG := 2
+const FROST_N := 3         # клеток «Инея»
+const DROP_N := 2          # колонок «Камнепада» / «Побегов»
+const ASSIST_PART := 0.15  # «Помощь кристалла»: минус 15% здоровья за каждый «ряд» помощи
+## Настройка по уровням: [здоровье, удар раз в N фигур, сбить — урона, par (норма фигур для звёзд)].
+## Подобрано роботом tools/level_bot.gd («средний человек»: --tuck=1 --err=0.05 --pace=3), см. docs/guardian_0_23.md.
+const TUNE := {
+	10: [10, 7, 3, 9], 20: [12, 7, 3, 11], 30: [14, 6, 3, 13], 40: [15, 6, 3, 14], 50: [16, 6, 3, 15],
+	60: [17, 6, 3, 15], 70: [18, 6, 3, 16], 80: [18, 6, 3, 16], 90: [19, 6, 3, 17], 100: [20, 6, 3, 18],
+	110: [18, 5, 3, 16], 120: [19, 5, 3, 17], 130: [20, 5, 3, 18], 140: [20, 5, 3, 18], 150: [21, 5, 3, 19],
+	160: [21, 5, 3, 19], 170: [22, 5, 3, 20], 180: [22, 5, 3, 20], 190: [23, 5, 3, 21], 200: [24, 5, 3, 22],
+}
+
+
+## Уровень n — бой со стражем? (10-й уровень зала в главах, у которых есть страж)
+static func is_level(n: int) -> bool:
+	return n >= HALL and n % HALL == 0 and n <= BY_CHAPTER.size() * 100
+
+
+static func kind_of(n: int) -> String:
+	return BY_CHAPTER[clampi((n - 1) / 100, 0, BY_CHAPTER.size() - 1)]
+
+
+static func tune(n: int) -> Array:
+	if TUNE.has(n):
+		return TUNE[n]
+	var k := clampi((n - 1) / 100, 0, 9)
+	return [16 + 2 * k, maxi(4, 6 - k), 3, 15 + 2 * k]
+
+
+## Строка уровня p (уже с level_override ov) для уровня n: на уровне стража — цель "guardian" и его поля.
+## Вызывается из game.gd start_level до раскладки: кротёнок и тайник-цель тогда не ставятся (Specials.goal_of
+## не знает цели "guardian" и раскладывает как обычный уровень). ov["guardian"] = "crab"/"vine" — страж на любом
+## уровне (тесты, скриншоты), "off" — без стража; ov["goal"] (без "guardian") — тоже без стража (подбор роботом).
+static func prepare(p: Dictionary, n: int, ov: Dictionary) -> void:
+	var id := ""
+	if ov.has("guardian"):
+		id = str(ov.guardian)
+		if not ATTACKS.has(id):
+			return
+	elif is_level(n) and not ov.has("goal"):
+		id = kind_of(n)
+	else:
+		return
+	var t := tune(n)
+	p.goal = GOAL
+	p.guardian = id
+	p.g_hp = int(ov.get("g_hp", t[0]))
+	p.g_every = int(ov.get("g_every", t[1]))
+	p.g_need = int(ov.get("g_need", t[2]))
+	if not ov.has("par"):
+		p.par = t[3]
+
+
+static func new_state(id: String, hp: int, every: int, need: int, seed_v: int) -> Dictionary:
+	return {"id": id, "hp": hp, "max": hp, "every": every, "need": need, "left": every, "kind": "", "tgt": [],
+		"brk": 0, "n": 0, "seed": seed_v, "hits": 0, "broke": 0, "dealt": 0}
+
+
+## Начало уровня (game.gd start_level, после выбора цели): бой или пустое состояние.
+static func start(g, p: Dictionary) -> void:
+	if str(p.get("goal", "")) != GOAL or not p.has("guardian"):
+		g.guard = {}
+		return
+	g.goal = GOAL
+	g.guard = new_state(str(p.guardian), maxi(1, int(p.g_hp)), maxi(WARN + 1, int(p.g_every)), maxi(1, int(p.g_need)), int(p.seed))
+	if g.guard_fx:
+		g.guard_fx.reset()
+
+
+static func on(g) -> bool:
+	return str(g.goal) == GOAL and not g.guard.is_empty()
+
+
+## Урон за звено очистки: lines рядов на звене link (1 — простая очистка), bombs взрывов, gems кристаллов и светлячков.
+static func damage(lines: int, link: int, bombs: int, gems: int) -> int:
+	return maxi(0, lines) * maxi(1, link) + BOMB_DMG * maxi(0, bombs) + GEM_DMG * maxi(0, gems)
+
+
+## Звено очистки (game.gd _check_lines, после счёта звеньев): ряды, кристаллы/светлячки; взрывы — on_boom.
+## Клетки «Инея», попавшие под очистку или взрыв, больше не цель.
+static func on_clear(g, lines: int, gems: int) -> void:
+	if not on(g):
+		return
+	var st: Dictionary = g.guard
+	if st.kind == "frost" and not st.tgt.is_empty():
+		var gone := {}
+		for y in g.clearing_rows:
+			for x in g.COLS:
+				gone[y * g.COLS + x] = true
+		for i in g.blast_cells:
+			gone[i] = true
+		st.tgt = st.tgt.filter(func(i): return not gone.has(int(i)))
+	hit(g, damage(lines, g.chain, 0, gems))
+
+
+static func on_boom(g, bombs: int) -> void:
+	if on(g):
+		hit(g, BOMB_DMG * bombs)
+
+
+static func on_skill(g) -> void:
+	if on(g):
+		hit(g, SKILL_DMG)
+
+
+## Нанести d урона. Во время подготовки удара урон копится в «сбить» (brk); набрал need — удар сбит.
+static func hit(g, d: int) -> void:
+	var st: Dictionary = g.guard
+	if d <= 0 or int(st.hp) <= 0:
+		return
+	st.hp = maxi(0, int(st.hp) - d)
+	st.dealt = int(st.dealt) + d
+	if g.guard_fx:
+		g.guard_fx.on_hit(g, d)
+	if int(st.hp) <= 0:
+		st.kind = ""
+		st.tgt = []
+		if g.guard_fx:
+			g.guard_fx.on_defeat(g)
+		g._popup(I18n.t("guard_defeat"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 5 * g.CELL), g.ACCENT, 48)
+		g.play("levelup", 0.8)
+		return
+	if st.kind != "":
+		st.brk = int(st.brk) + d
+		if int(st.brk) >= int(st.need):
+			st.kind = ""
+			st.tgt = []
+			st.brk = 0
+			st.left = int(st.every)
+			st.broke = int(st.broke) + 1
+			if g.guard_fx:
+				g.guard_fx.on_break(g)
+			g._popup(I18n.t("guard_broken"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 4 * g.CELL), Color("#7FFFD4"), 44)
+			g.play("crystal", 0.7)
+
+
+static func defeated(g) -> bool:
+	return on(g) and int(g.guard.hp) <= 0
+
+
+## После каждой фигуры и её каскадов (game.gd _after_chain): отсчёт, подготовка удара, удар.
+## true — поражение (game.gd _lose уже вызван).
+static func after_piece(g) -> bool:
+	if not on(g) or int(g.guard.hp) <= 0:
+		return false
+	var st: Dictionary = g.guard
+	st.left = int(st.left) - 1
+	if st.kind == "" and int(st.left) > 0 and int(st.left) <= WARN:
+		arm(g)
+	if int(st.left) > 0:
+		return false
+	var lost := false
+	if st.kind != "":
+		lost = strike(g)
+	st.n = int(st.n) + 1
+	st.kind = ""
+	st.tgt = []
+	st.brk = 0
+	st.left = int(st.every)
+	return lost
+
+
+static func _rng(st: Dictionary, salt: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = int(st.seed) * 53 + int(st.n) * 977 + salt * 31 + 11
+	return r
+
+
+## Страж готовит удар: вид — по кругу ATTACKS, цель — по полю сейчас. Нет цели — другой вид; нет и его — пропуск.
+static func arm(g) -> void:
+	var st: Dictionary = g.guard
+	var list: Array = ATTACKS.get(st.id, ["rocks"])
+	for k in list.size():
+		var kind: String = list[(int(st.n) + k) % list.size()]
+		var tgt := targets(g.board, kind, g.COLS, g.ROWS, _rng(st, k))
+		if kind != "wall" and tgt.is_empty():
+			continue
+		st.kind = kind
+		st.tgt = tgt
+		st.brk = 0
+		if g.guard_fx:
+			g.guard_fx.on_arm(g)
+		g._popup(I18n.t("guard_arm") % I18n.t("guard_atk_" + kind), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 6 * g.CELL), Color("#FF8A5B"), 36)
+		if int(st.n) == 0:  # первый удар боя — как его сбить
+			g._popup(I18n.t("guard_arm_hint"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 7 * g.CELL), Color("#7FFFD4"), 32)
+		g.play("rotate", 0.5, -2.0)
+		return
+
+
+## Клетка, куда упадёт камень / росток в колонке x (над верхней занятой клеткой), или -1:
+## колонка заполнена до верха или ряд от этого закрылся бы сам.
+static func drop_cell(board, x: int, cols: int, rows: int) -> int:
+	var y := rows - 1
+	for yy in rows:
+		if board[yy * cols + x] != Obstacles.EMPTY:
+			y = yy - 1
+			break
+	if y < 1:
+		return -1
+	for xx in cols:
+		if xx != x and board[y * cols + xx] == Obstacles.EMPTY:
+			return y * cols + x
+	return -1
+
+
+## Обычная клетка стопки (кусочек фигуры, камень, кристалл), которую может заморозить «Иней».
+static func freezable(v: int) -> bool:
+	return (v >= 0 and v <= Obstacles.CRYSTAL) or v == Obstacles.STONE
+
+
+## Цель удара kind на поле: rocks/sprouts — колонки (DROP_N соседних), wall — [] (нижний ряд), frost — клетки.
+static func targets(board, kind: String, cols: int, rows: int, r: RandomNumberGenerator) -> Array:
+	match kind:
+		"rocks", "sprouts":
+			var pairs: Array = []
+			for x in cols - DROP_N + 1:
+				var ok := true
+				for d in DROP_N:
+					if drop_cell(board, x + d, cols, rows) < 0:
+						ok = false
+				if ok:
+					pairs.append(x)
+			if pairs.is_empty():
+				return []
+			var x0: int = pairs[r.randi_range(0, pairs.size() - 1)]
+			var out: Array = []
+			for d in DROP_N:
+				out.append(x0 + d)
+			return out
+		"frost":
+			var cand: Array = []
+			for x in cols:
+				for y in rows:
+					var v: int = board[y * cols + x]
+					if v == Obstacles.EMPTY:
+						continue
+					if freezable(v) and y >= 2:
+						cand.append(y * cols + x)
+					break
+			for i in range(cand.size() - 1, 0, -1):
+				var j := r.randi_range(0, i)
+				var t = cand[i]
+				cand[i] = cand[j]
+				cand[j] = t
+			var res: Array = cand.slice(0, FROST_N)
+			res.sort()
+			return res
+	return []
+
+
+## Ряд «Каменного вала»: камень с двумя дырами.
+static func wall_row(st: Dictionary, cols: int) -> Array:
+	var r := _rng(st, 7)
+	var row: Array = []
+	row.resize(cols)
+	row.fill(Obstacles.STONE)
+	var a := r.randi_range(0, cols - 1)
+	var b := (a + r.randi_range(1, cols - 1)) % cols
+	row[a] = Obstacles.EMPTY
+	row[b] = Obstacles.EMPTY
+	return row
+
+
+## Удар. true — поражение (вал поднялся, а в верхнем ряду был блок).
+static func strike(g) -> bool:
+	var st: Dictionary = g.guard
+	var cols: int = g.COLS
+	var rows: int = g.ROWS
+	var done: Array = []
+	match str(st.kind):
+		"rocks", "sprouts":
+			for x in st.tgt:
+				var i := drop_cell(g.board, int(x), cols, rows)
+				if i < 0:
+					continue
+				g.board[i] = Obstacles.STONE if st.kind == "rocks" else Obstacles.VINE
+				g.piece_ids[i] = 0
+				done.append(i)
+		"frost":
+			for i in st.tgt:
+				var v: int = g.board[int(i)]
+				if not freezable(v):
+					continue
+				g.board[int(i)] = Obstacles.ICE_GEM if v == Obstacles.CRYSTAL else Obstacles.ICE
+				g.piece_ids[int(i)] = 0
+				done.append(int(i))
+		"wall":
+			for x in cols:
+				if g.board[x] != g.EMPTY:
+					g._lose()
+					return true
+			for i in range(0, (rows - 1) * cols):
+				g.board[i] = g.board[i + cols]
+				g.piece_ids[i] = g.piece_ids[i + cols]
+			var row := wall_row(st, cols)
+			for x in cols:
+				g.board[(rows - 1) * cols + x] = row[x]
+				g.piece_ids[(rows - 1) * cols + x] = 0
+				done.append((rows - 1) * cols + x)
+			g.fall_dist.fill(0)
+			g.lift = 1.0
+	st.hits = int(st.hits) + 1
+	if g.guard_fx:
+		g.guard_fx.on_strike(g, str(st.kind), done)
+	g.shake = maxf(g.shake, 8.0)
+	g.play("land", 0.55, 0.0)
+	return false
+
+
+## «Помощь кристалла» после проигрышей (game.gd _apply_assist): страж слабее — минус ASSIST_PART здоровья за «ряд».
+static func assist(g, rows: int) -> int:
+	if not on(g) or rows <= 0:
+		return 0
+	var st: Dictionary = g.guard
+	var cut := maxi(1, int(round(int(st.max) * ASSIST_PART * rows)))
+	st.max = maxi(1, int(st.max) - cut)
+	st.hp = int(st.max)
+	return cut

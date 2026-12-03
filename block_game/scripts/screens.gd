@@ -1466,7 +1466,10 @@ func draw_map() -> void:
 				g._draw_star(c + Vector2((i - 1) * 26, 52), 11, i < s)
 			rects["lvl_%d" % n] = r
 		if n <= g.max_level:  # 0.18: значок цели (кротёнок, тайник) или огненного кристалла
-			SpecialsDraw.map_badge(g, c, Levels.params(n))
+			if g.Guardian.is_level(n):
+				g.GuardianDraw.map_badge(g, c, n)  # 0.23: «Страж зала» на 10-м уровне зала
+			else:
+				SpecialsDraw.map_badge(g, c, Levels.params(n))
 		else:
 			g.draw_circle(c, 36, Color("#1A1230"), true, -1.0, true)
 			g.draw_arc(c, 36, 0, TAU, 36, Color("#3A2D5C"), 4.0, true)
