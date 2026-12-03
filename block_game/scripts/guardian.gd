@@ -17,10 +17,10 @@ extends RefCounted
 ##   убрать цель — клетки «Инея», которые очищены до удара, не замерзают; камень и побег не падают в колонку,
 ##   если от этого закрылся бы ряд.
 ## Удары по главам:
-##   crab: rocks — «Камнепад»: по камню на верх двух соседних колонок; wall — «Каменный вал»: снизу поднимается ряд
-##         камня с двумя дырами (всё поле на ряд вверх; если верхний ряд занят — поражение, как в «Бесконечных глубинах»);
-##   vine: sprouts — «Побеги»: по ростку лозы на верх двух соседних колонок (лоза растёт по правилам obstacles.gd);
-##         frost — «Иней»: три верхние клетки стопки становятся льдом (кристалл — кристаллом во льду).
+##   crab: rocks — «Камнепад»: камни на верх трёх соседних колонок (по pow в колонку); wall — «Толчок»: снизу поднимается
+##         pow рядов камня с двумя дырами (всё поле вверх; если верхний ряд занят — поражение, как в «Бесконечных глубинах»);
+##   vine: sprouts — «Побеги»: ростки лозы на верх трёх соседних колонок (лоза растёт по правилам obstacles.gd);
+##         frost — «Иней»: верхние клетки стопки (3 + 2 × (pow − 1)) становятся льдом (кристалл — кристаллом во льду).
 ## Состояние боя — словарь game.gd guard (простые значения), «Совиное время» снимает и возвращает его вместе с полем.
 ## Старые сохранения: пройденные уровни 10, 20, … остаются пройденными (бой — только при новой игре уровня).
 
@@ -36,16 +36,18 @@ const WARN := 2            # за сколько фигур до удара ви
 const BOMB_DMG := 2
 const GEM_DMG := 1
 const SKILL_DMG := 2
-const FROST_N := 3         # клеток «Инея»
-const DROP_N := 2          # колонок «Камнепада» / «Побегов»
+const FROST_N := 3         # клеток «Инея» при силе 1 (+2 за каждую ступень силы)
+const DROP_N := 3          # колонок «Камнепада» / «Побегов»
+const POP := 32           # размер надписей подготовки удара над полем
+const POP_BIG := 40       # «Удар сбит!», «Страж побеждён!»
 const ASSIST_PART := 0.15  # «Помощь кристалла»: минус 15% здоровья за каждый «ряд» помощи
-## Настройка по уровням: [здоровье, удар раз в N фигур, сбить — урона, par (норма фигур для звёзд)].
+## Настройка по уровням: [здоровье, удар раз в N фигур, сбить — урона, par (норма фигур для звёзд), сила удара].
+## Сила удара pow: «Камнепад»/«Побеги» — столько камней/ростков в каждую колонку, «Толчок» — столько рядов снизу,
+## «Иней» — FROST_N + 2 × (pow − 1) клеток.
 ## Подобрано роботом tools/level_bot.gd («средний человек»: --tuck=1 --err=0.05 --pace=3), см. docs/guardian_0_23.md.
 const TUNE := {
-	10: [10, 7, 3, 9], 20: [12, 7, 3, 11], 30: [14, 6, 3, 13], 40: [15, 6, 3, 14], 50: [16, 6, 3, 15],
-	60: [17, 6, 3, 15], 70: [18, 6, 3, 16], 80: [18, 6, 3, 16], 90: [19, 6, 3, 17], 100: [20, 6, 3, 18],
-	110: [18, 5, 3, 16], 120: [19, 5, 3, 17], 130: [20, 5, 3, 18], 140: [20, 5, 3, 18], 150: [21, 5, 3, 19],
-	160: [21, 5, 3, 19], 170: [22, 5, 3, 20], 180: [22, 5, 3, 20], 190: [23, 5, 3, 21], 200: [24, 5, 3, 22],
+	10: [20, 5, 3, 15], 20: [20, 5, 3, 15], 30: [20, 5, 3, 15], 40: [20, 5, 3, 15], 50: [20, 5, 3, 15], 60: [20, 5, 3, 15], 70: [20, 5, 3, 15], 80: [20, 5, 3, 15], 90: [20, 5, 3, 15], 100: [20, 5, 3, 15],
+	110: [20, 4, 3, 15], 120: [20, 4, 3, 15], 130: [20, 4, 3, 15], 140: [20, 4, 3, 15], 150: [20, 4, 3, 15], 160: [20, 4, 3, 15], 170: [20, 4, 3, 15], 180: [20, 4, 3, 15], 190: [20, 4, 3, 15], 200: [20, 4, 3, 15],
 }
 
 
@@ -85,12 +87,13 @@ static func prepare(p: Dictionary, n: int, ov: Dictionary) -> void:
 	p.g_hp = int(ov.get("g_hp", t[0]))
 	p.g_every = int(ov.get("g_every", t[1]))
 	p.g_need = int(ov.get("g_need", t[2]))
+	p.g_pow = int(ov.get("g_pow", t[4] if t.size() > 4 else 1))
 	if not ov.has("par"):
 		p.par = t[3]
 
 
-static func new_state(id: String, hp: int, every: int, need: int, seed_v: int) -> Dictionary:
-	return {"id": id, "hp": hp, "max": hp, "every": every, "need": need, "left": every, "kind": "", "tgt": [],
+static func new_state(id: String, hp: int, every: int, need: int, seed_v: int, pw := 1) -> Dictionary:
+	return {"id": id, "hp": hp, "max": hp, "every": every, "need": need, "pow": maxi(1, pw), "left": every, "kind": "", "tgt": [],
 		"brk": 0, "n": 0, "seed": seed_v, "hits": 0, "broke": 0, "dealt": 0}
 
 
@@ -100,7 +103,7 @@ static func start(g, p: Dictionary) -> void:
 		g.guard = {}
 		return
 	g.goal = GOAL
-	g.guard = new_state(str(p.guardian), maxi(1, int(p.g_hp)), maxi(WARN + 1, int(p.g_every)), maxi(1, int(p.g_need)), int(p.seed))
+	g.guard = new_state(str(p.guardian), maxi(1, int(p.g_hp)), maxi(WARN + 1, int(p.g_every)), maxi(1, int(p.g_need)), int(p.seed), int(p.get("g_pow", 1)))
 	if g.guard_fx:
 		g.guard_fx.reset()
 
@@ -155,7 +158,7 @@ static func hit(g, d: int) -> void:
 		st.tgt = []
 		if g.guard_fx:
 			g.guard_fx.on_defeat(g)
-		g._popup(I18n.t("guard_defeat"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 5 * g.CELL), g.ACCENT, 48)
+		g._popup(I18n.t("guard_defeat"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 5 * g.CELL), g.ACCENT, POP_BIG)
 		g.play("levelup", 0.8)
 		return
 	if st.kind != "":
@@ -168,7 +171,7 @@ static func hit(g, d: int) -> void:
 			st.broke = int(st.broke) + 1
 			if g.guard_fx:
 				g.guard_fx.on_break(g)
-			g._popup(I18n.t("guard_broken"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 4 * g.CELL), Color("#7FFFD4"), 44)
+			g._popup(I18n.t("guard_broken"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 4 * g.CELL), Color("#7FFFD4"), POP_BIG)
 			g.play("crystal", 0.7)
 
 
@@ -210,7 +213,7 @@ static func arm(g) -> void:
 	var list: Array = ATTACKS.get(st.id, ["rocks"])
 	for k in list.size():
 		var kind: String = list[(int(st.n) + k) % list.size()]
-		var tgt := targets(g.board, kind, g.COLS, g.ROWS, _rng(st, k))
+		var tgt := targets(g.board, kind, g.COLS, g.ROWS, _rng(st, k), int(st.get("pow", 1)))
 		if kind != "wall" and tgt.is_empty():
 			continue
 		st.kind = kind
@@ -218,9 +221,9 @@ static func arm(g) -> void:
 		st.brk = 0
 		if g.guard_fx:
 			g.guard_fx.on_arm(g)
-		g._popup(I18n.t("guard_arm") % I18n.t("guard_atk_" + kind), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 6 * g.CELL), Color("#FF8A5B"), 36)
+		g._popup(I18n.t("guard_arm") % I18n.t("guard_atk_" + kind), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 6 * g.CELL), Color("#FF8A5B"), POP)
 		if int(st.n) == 0:  # первый удар боя — как его сбить
-			g._popup(I18n.t("guard_arm_hint"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 7 * g.CELL), Color("#7FFFD4"), 32)
+			g._popup(I18n.t("guard_arm_hint"), g.board_pos + Vector2(g.COLS * g.CELL / 2.0, 7 * g.CELL), Color("#7FFFD4"), POP)
 		g.play("rotate", 0.5, -2.0)
 		return
 
@@ -247,7 +250,7 @@ static func freezable(v: int) -> bool:
 
 
 ## Цель удара kind на поле: rocks/sprouts — колонки (DROP_N соседних), wall — [] (нижний ряд), frost — клетки.
-static func targets(board, kind: String, cols: int, rows: int, r: RandomNumberGenerator) -> Array:
+static func targets(board, kind: String, cols: int, rows: int, r: RandomNumberGenerator, pw := 1) -> Array:
 	match kind:
 		"rocks", "sprouts":
 			var pairs: Array = []
@@ -280,15 +283,28 @@ static func targets(board, kind: String, cols: int, rows: int, r: RandomNumberGe
 				var t = cand[i]
 				cand[i] = cand[j]
 				cand[j] = t
-			var res: Array = cand.slice(0, FROST_N)
+			var res: Array = cand.slice(0, FROST_N + 2 * (maxi(1, pw) - 1))
 			res.sort()
 			return res
 	return []
 
 
-## Ряд «Каменного вала»: камень с двумя дырами.
-static func wall_row(st: Dictionary, cols: int) -> Array:
-	var r := _rng(st, 7)
+## Клетки, куда лягут камни / ростки удара по колонкам tgt силы pw (слоями: по одному в каждую колонку за слой).
+static func drop_cells(board, tgt: Array, pw: int, cols: int, rows: int) -> Array:
+	var b: Array = Array(board).duplicate()
+	var out: Array = []
+	for k in maxi(1, pw):
+		for x in tgt:
+			var i := drop_cell(b, int(x), cols, rows)
+			if i >= 0:
+				b[i] = Obstacles.STONE
+				out.append(i)
+	return out
+
+
+## Ряд «Толчка» номер k: камень с двумя дырами.
+static func wall_row(st: Dictionary, cols: int, k := 0) -> Array:
+	var r := _rng(st, 7 + k)
 	var row: Array = []
 	row.resize(cols)
 	row.fill(Obstacles.STONE)
@@ -307,10 +323,7 @@ static func strike(g) -> bool:
 	var done: Array = []
 	match str(st.kind):
 		"rocks", "sprouts":
-			for x in st.tgt:
-				var i := drop_cell(g.board, int(x), cols, rows)
-				if i < 0:
-					continue
+			for i in drop_cells(g.board, st.tgt, int(st.get("pow", 1)), cols, rows):
 				g.board[i] = Obstacles.STONE if st.kind == "rocks" else Obstacles.VINE
 				g.piece_ids[i] = 0
 				done.append(i)
@@ -323,18 +336,21 @@ static func strike(g) -> bool:
 				g.piece_ids[int(i)] = 0
 				done.append(int(i))
 		"wall":
-			for x in cols:
-				if g.board[x] != g.EMPTY:
-					g._lose()
-					return true
-			for i in range(0, (rows - 1) * cols):
-				g.board[i] = g.board[i + cols]
-				g.piece_ids[i] = g.piece_ids[i + cols]
-			var row := wall_row(st, cols)
-			for x in cols:
-				g.board[(rows - 1) * cols + x] = row[x]
-				g.piece_ids[(rows - 1) * cols + x] = 0
-				done.append((rows - 1) * cols + x)
+			for k in int(st.get("pow", 1)):
+				for x in cols:
+					if g.board[x] != g.EMPTY:
+						g._lose()
+						return true
+				for i in range(0, (rows - 1) * cols):
+					g.board[i] = g.board[i + cols]
+					g.piece_ids[i] = g.piece_ids[i + cols]
+				var row := wall_row(st, cols, k)
+				for x in cols:
+					g.board[(rows - 1) * cols + x] = row[x]
+					g.piece_ids[(rows - 1) * cols + x] = 0
+				done = done.map(func(i): return int(i) - cols)
+				for x in cols:
+					done.append((rows - 1) * cols + x)
 			g.fall_dist.fill(0)
 			g.lift = 1.0
 	st.hits = int(st.hits) + 1

@@ -192,7 +192,10 @@ static func draw_header(g) -> void:
 			var pc := Vector2(x0 + tw + 22 + k * step, by - 8)
 			var on: bool = k < int(st.brk)
 			g.draw_circle(pc, 10.0, Color(BREAK_COL, 0.25), true, -1.0, true)
-			g.draw_circle(pc, 7.5 if on else 6.0, BREAK_COL if on else Color(BREAK_COL, 0.35), on, 2.0, true)
+			if on:
+				g.draw_circle(pc, 7.5, BREAK_COL, true, -1.0, true)
+			else:
+				g.draw_circle(pc, 6.0, Color(BREAK_COL, 0.35), false, 2.0, true)
 
 
 static func _next_kind(st: Dictionary) -> String:
@@ -501,21 +504,25 @@ static func draw_board(g) -> void:
 	if kind != "" and g.state in [g.State.PLAYING, g.State.CLEARING, g.State.SETTLE]:
 		match kind:
 			"rocks", "sprouts":
+				var land: Array = Guardian.drop_cells(g.board, st.tgt, int(st.get("pow", 1)), g.COLS, g.ROWS)
 				for x in st.tgt:
-					var i := Guardian.drop_cell(g.board, int(x), g.COLS, g.ROWS)
+					var top_y := g.ROWS
+					for i in land:
+						if int(i) % g.COLS == int(x):
+							top_y = mini(top_y, int(i) / g.COLS)
 					var cx: float = bp.x + int(x) * cs
-					var yy: int = i / g.COLS if i >= 0 else 0
-					g.draw_rect(Rect2(cx + 3, bp.y, cs - 6, yy * cs), Color(col, 0.08 + 0.08 * pulse))
+					g.draw_rect(Rect2(cx + 3, bp.y, cs - 6, mini(top_y, g.ROWS) * cs), Color(col, 0.08 + 0.08 * pulse))
 					for k in 2:  # стрелки вниз
 						var ay := bp.y + 10.0 + fmod(tt * 40.0 + k * 22.0, 44.0)
 						g.draw_polyline(PackedVector2Array([Vector2(cx + 16, ay), Vector2(cx + cs / 2.0, ay + 12), Vector2(cx + cs - 16, ay)]), Color(col, 0.85), 5.0, true)
-					if i >= 0:
-						var r := Rect2(bp + Vector2(int(x), yy) * cs, Vector2(cs, cs)).grow(-4)
-						g._rbox(r, Color(col, 0.22 + 0.2 * pulse), 10)
-						g.draw_rect(r, Color(col, 0.9), false, 3.0)
-						attack_icon(g, kind, r.get_center(), cs * 0.7)
+				for i in land:
+					var r := Rect2(bp + Vector2(int(i) % g.COLS, int(i) / g.COLS) * cs, Vector2(cs, cs)).grow(-4)
+					g._rbox(r, Color(col, 0.22 + 0.2 * pulse), 10)
+					g.draw_rect(r, Color(col, 0.9), false, 3.0)
+					attack_icon(g, kind, r.get_center(), cs * 0.7)
 			"wall":
-				var r := Rect2(bp + Vector2(0, (g.ROWS - 1) * cs), Vector2(g.COLS * cs, cs))
+				var nr := int(st.get("pow", 1))
+				var r := Rect2(bp + Vector2(0, (g.ROWS - nr) * cs), Vector2(g.COLS * cs, nr * cs))
 				g._rbox(r, Color(col, 0.12 + 0.12 * pulse), 10)
 				g.draw_rect(r.grow(-2), Color(col, 0.8), false, 3.0)
 				var by: float = bp.y + g.ROWS * cs + 30.0 - fmod(tt * 30.0, 18.0)
