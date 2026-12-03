@@ -75,6 +75,9 @@ extends RefCounted
 ## и 80 «человека» вместе: 3 звезды примерно в 46% побед (уровни 1–10 и отдых — ~55%).
 ## Пересчитывать par после любой правки строки уровня.
 
+## 0.22: Глава 2 (уровни 101–200) — отдельная таблица scripts/levels_ch2.gd (LevelsCh2.def(i), i = 1..100).
+const LevelsCh2 := preload("res://scripts/levels_ch2.gd")
+
 const LEVELS := [
 	# 1–5: обучение (висячий блок даёт каскад с первого уровня)
 	{"rows": 2, "h2": 0.0, "c": 2, "deep": 0, "hang": 1, "par": 2, "seed": 426848},
@@ -239,24 +242,32 @@ const BASE_MAX := 3      # база зала растёт на 1 каждые 20
 const ISLAND_TOP := 8
 
 
-## Параметры уровня n (с 1). После таблицы («Бесконечные глубины») уровни по кругу
-## повторяют раскладки последних шести — 95–100 (95–97 трудные, 98 отдых, 99–100 финал).
+## Параметры уровня n (с 1). 1–100 — таблица LEVELS (Глава 1), 101–200 — Глава 2 (scripts/levels_ch2.gd).
+## После 200-го уровни по кругу повторяют раскладки последних шести уровней Главы 2 — 195–200.
 ## Скорость (0.18): base — стартовая ступень (base_speed), ramp — секунд на ступень разгона;
 ## speed = base (старт уровня). Уровень 1000 по скорости такой же, как 100-й.
 static func params(n: int) -> Dictionary:
 	var p: Dictionary
 	if n <= LEVELS.size():
 		p = LEVELS[n - 1].duplicate()
+	# --- 0.22: Глава 2 — уровни 101–200 из scripts/levels_ch2.gd; после неё по кругу её последние 6 (195–200) ---
+	elif n <= count():
+		p = LevelsCh2.def(n - LEVELS.size())
 	else:
-		var extra := n - LEVELS.size()
 		var cycle := 6
-		p = LEVELS[LEVELS.size() - cycle + (extra - 1) % cycle].duplicate()
+		p = LevelsCh2.def(LevelsCh2.COUNT - cycle + 1 + (n - count() - 1) % cycle)
+	# --- конец вставки 0.22 ---
 	if not p.has("seed"):
 		p.seed = n * 7919 + 13
 	p.base = base_speed(n)
 	p.ramp = float(p.get("ramp", ramp_sec(n) + (RAMP_REST if p.get("rest", false) else 0.0)))
 	p.speed = p.base
 	return p
+
+
+## 0.22: сколько уровней с готовой раскладкой (Глава 1 + Глава 2) — для Chapters API.
+static func count() -> int:
+	return LEVELS.size() + LevelsCh2.COUNT
 
 
 ## Стартовая ступень скорости уровня n: 1 на уровнях 1–20, +1 каждые 20 уровней, не выше BASE_MAX.
