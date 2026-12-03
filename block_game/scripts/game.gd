@@ -245,6 +245,11 @@ const Finds := preload("res://scripts/finds.gd")
 var daily = Daily.new()
 var finds = Finds.new()
 var daily_ui
+# --- 0.23: «Страж зала» — бой на 10-м уровне зала (scripts/guardian.gd, рисунок — guardian_draw.gd) ---
+const Guardian := preload("res://scripts/guardian.gd")
+const GuardianDraw := preload("res://scripts/guardian_draw.gd")
+var guard := {}                 # состояние боя (Guardian.new_state), {} — не бой
+var guard_fx = GuardianDraw.new()  # анимации стража (объект — не в снимке отмены)
 
 var fall_timer := 0.0
 var lock_timer := 0.0
@@ -401,6 +406,8 @@ func start_level(n: int, row := {}) -> void:
 	# Параметры уровня берутся из таблицы scripts/levels.gd (кривая сложности).
 	var p: Dictionary = row.duplicate() if not row.is_empty() else Levels.params(n)
 	p.merge(level_override, true)
+	if row.is_empty():  # уровень дня (row задан) — без стража
+		Guardian.prepare(p, n, level_override)  # 0.23: 10-й уровень зала — бой со стражем
 	var lr := RandomNumberGenerator.new()
 	lr.seed = p.seed
 	var rows: int = clampi(p.rows, 1, 7)
@@ -445,6 +452,7 @@ func start_level(n: int, row := {}) -> void:
 	goal = Specials.goal_of(p)
 	if (goal == Specials.GOAL_PET and sp.pet < 0) or (goal == Specials.GOAL_CHEST and sp.chest < 0) or (goal == Specials.GOAL_FF and obp.ff <= 0):
 		goal = Specials.GOAL_CRYSTALS  # не поместилось — обычная цель (тест следит, чтобы такого не было)
+	Guardian.start(self, p)  # 0.23: цель "guardian" и состояние боя (или guard = {})
 	ff_got = 0
 	ff_timer = 0
 	vine_timer = 0
@@ -534,6 +542,9 @@ func _apply_assist(n: int, chest_x := -1) -> void:
 	ff_assist = 0
 	var rows: int = assist.on_start(n)
 	if rows <= 0:
+		return
+	if goal == Guardian.GOAL:  # 0.23: страж слабее (ряды не убираются)
+		_popup(I18n.t("boost_guard_popup") % Guardian.assist(self, rows), board_pos + Vector2(COLS * CELL / 2.0, (ROWS - 4) * CELL), CRYSTAL_COL, 34)
 		return
 	if goal == Specials.GOAL_FF:  # 0.22: светлячков нужно поймать меньше (ряды не убираются)
 		ff_assist = rows
@@ -893,6 +904,7 @@ func _check_lines() -> bool:
 	daily.on_clear(self, n, freed, ob, gone)  # 0.23: задания дня
 	if ob.ff > 0:
 		collect_ff(ob.ff, ff_at)
+	Guardian.on_clear(self, n, freed + int(ob.ff))  # 0.23: урон стражу (ряды × звено, кристаллы, светлячки)
 	if ob.cracked > 0 or ob.broken > 0:
 		play("land", 1.6 if ob.cracked > 0 else 0.8, -3.0)
 	if freed > 0 and crystals_left <= 0 and goal == Specials.GOAL_CRYSTALS:
@@ -959,6 +971,7 @@ func _finish_clear() -> void:
 ## 0.18: взрыв бомб — большая вспышка, тряска, частицы, звук.
 func _on_boom() -> void:
 	bombs_blown += blast_bombs.size()
+	Guardian.on_boom(self, blast_bombs.size())  # 0.23: взрыв бьёт стража
 	for c in blast_bombs:
 		var at := board_pos + Vector2(c.x + 0.5, c.y + 0.5) * CELL
 		boom_fx.boom(at)
@@ -999,6 +1012,8 @@ func goal_done() -> bool:
 			return ff_got >= ff_need
 		Endless.GOAL:
 			return false  # 0.22: забег — до конца поля
+		Guardian.GOAL:
+			return Guardian.defeated(self)  # 0.23: здоровье стража — 0
 	return crystals_left <= 0
 
 
@@ -1017,6 +1032,8 @@ func goal_status() -> String:
 			return I18n.t("lose_chest") % [chest_total - chest_left, chest_total]
 		Specials.GOAL_FF:
 			return I18n.t("lose_ff") % [ff_got, ff_need]
+		Guardian.GOAL:
+			return I18n.t("lose_guard") % [int(guard.max) - int(guard.hp), int(guard.max)]
 	return I18n.t("lose_crystals") % [crystals_total - crystals_left, crystals_total]
 
 
@@ -1036,6 +1053,8 @@ func _after_chain() -> void:
 		obstacles_turn()  # 0.22: лоза растёт, светлячки перелетают
 		if mode == Endless.MODE and Endless.after_piece(self):
 			return  # 0.22: подъём ряда в «Бесконечных глубинах» — поле переполнено
+		if goal == Guardian.GOAL and Guardian.after_piece(self):
+			return  # 0.23: удар стража (вал поднялся до верха)
 	ChestBoost.after_piece(self)  # 0.21: таймер бонусного тайника
 	if goal == Specials.GOAL_PET and pieces_used >= pet_moves:
 		_lose()  # 0.21: запас фигур кончился, кротёнок не дома
@@ -1136,6 +1155,8 @@ func _win() -> void:
 	_save()
 	_set_state(State.WIN)
 	state_time = -RESULT_BEAT  # 0.17: сначала герой на панели празднует, потом окно победы
+	if goal == Guardian.GOAL:
+		state_time -= guard_fx.defeat_left()  # 0.23: окно победы — после анимации поражения стража
 	play_hero.on_win()
 	hero_says("win")
 	daily.on_level_win(self)  # 0.23: задания дня, редкая находка
@@ -1388,6 +1409,7 @@ func _process(delta: float) -> void:
 	boom_fx.update(delta)
 	lantern.update(delta)  # 0.21
 	obst_fx.update(delta)  # 0.22
+	guard_fx.update(delta)  # 0.23
 	lift = maxf(0.0, lift - delta * 5.0)
 	var k: float = juice.time_k() if state in [State.PLAYING, State.CLEARING, State.SETTLE] else 1.0
 	step(delta * k)  # 0.18: на ×3+ — короткое замедление
@@ -1775,6 +1797,7 @@ func _draw() -> void:
 	_draw_background()
 	var off := Vector2(randf_range(-shake, shake), randf_range(-shake, shake)) if shake > 0.0 else Vector2.ZERO
 	draw_set_transform(off)
+	draw_off = off  # 0.23: страж в шапке рисуется под этим же сдвигом
 	_draw_header()
 	var z: Array = juice.board_zoom()  # 0.18: последний кристалл — лёгкое приближение поля
 	draw_set_transform(off + z[1] * (1.0 - z[0]), 0.0, Vector2(z[0], z[0]))
@@ -1838,7 +1861,10 @@ func _draw_title(at: Vector2, size: int, wave: float) -> void:
 
 
 func _draw_header() -> void:
-	_draw_title(Vector2(-1, 100), 52, 0.0)
+	if goal == Guardian.GOAL and not guard.is_empty():
+		GuardianDraw.draw_header(self)  # 0.23: вместо названия игры — страж, здоровье, следующий удар
+	else:
+		_draw_title(Vector2(-1, 100), 52, 0.0)
 	_rbox(pause_rect, BTN, 18)
 	var pc := pause_rect.get_center()
 	draw_rect(Rect2(pc + Vector2(-14, -16), Vector2(10, 32)), TEXT)
@@ -1902,6 +1928,8 @@ func _draw_board() -> void:
 			_draw_block(bp, CELL, v)
 	_draw_chest_lock(settle_k)
 	ObstaclesDraw.draw_timers(self)  # 0.22: точки до роста лозы и перелёта светлячков
+	if goal == Guardian.GOAL:
+		GuardianDraw.draw_board(self)  # 0.23: цель удара стража, вспышки удара, подсказка
 	if goal == Specials.GOAL_PET and not pet_home:  # 0.21: норка и подсветка следующего шага
 		SpecialsDraw.draw_door(self, pet_side, pet_door)
 		if state == State.PLAYING:
@@ -2079,6 +2107,8 @@ func _draw_goal_panel(y: float, pw: float, lab: int) -> void:
 		draw_string(font, Vector2(panel_x + 56, y + 52), "%d/%d" % [mini(ff_got, ff_need), ff_need], HORIZONTAL_ALIGNMENT_LEFT, pw - 56, big, ObstaclesDraw.FF_GLOW)
 	elif goal == Endless.GOAL:  # 0.22: «Бесконечные глубины» — глубина и подъём
 		EndlessUI.draw_panel(self, y, pw, lab)
+	elif goal == Guardian.GOAL:  # 0.23: здоровье стража
+		GuardianDraw.draw_panel(self, y, pw, lab)
 	else:
 		draw_string(font, Vector2(panel_x, y), I18n.t("panel_chest"), HORIZONTAL_ALIGNMENT_LEFT, pw, lab, DIM)
 		SpecialsDraw.chest_icon(self, Vector2(panel_x + 22, y + 38), 50, chest_open)

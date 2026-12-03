@@ -69,6 +69,7 @@ func _finish() -> void:
 
 
 func _run() -> void:
+	g.level_override = {"guardian": "off"}  # 0.23: на 10-х уровнях залов — бой со стражем; здесь проверяется таблица
 	I18n.set_lang("ru")
 	g.tut.enabled = false
 	g.assist.track = false
@@ -297,12 +298,12 @@ func _test_layouts() -> void:
 		g.start_level(n)
 		var h1 := _holes_by_row()
 		var c1 := Specials.count(g.board, g.CRYSTAL)
-		g.level_override = {}
+		g.level_override = {"guardian": "off"}  # 0.23: раскладки таблицы — без боя стража (test_v023_guardian.gd)
 		g.start_level(n)
 		if _holes_by_row() != h1 or Specials.count(g.board, g.CRYSTAL) != c1:
 			keep_ok = false
 			printerr("    уровень ", n, ": тайник изменил дыры или кристаллы")
-	g.level_override = {}
+	g.level_override = {"guardian": "off"}  # 0.23: раскладки таблицы — без боя стража (test_v023_guardian.gd)
 	check(keep_ok, "тайник-цель: дыр в каждом ряду и кристаллов столько же, сколько без него")
 	# бонусный тайник и бомбы не меняют прежнюю раскладку: под ними камень, кристаллы на месте
 	g.start_level(31)

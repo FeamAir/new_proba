@@ -70,6 +70,10 @@ extends SceneTree
 ## --endless=1 — «Бесконечные глубины» (scripts/endless.gd): --games забегов, итог — глубина (среднее, медиана,
 ## четверти) и доля забегов с бронзой/серебром/золотом (Endless.MEDALS); закон яруса робот выбирает случайно
 ## (--pick=N — всегда N-й из предложенных). Предел фигур на забег — --max (по умолчанию для забега 3000).
+## 0.23: «Страж зала» (scripts/guardian.gd) — на 10-м уровне зала цель — здоровье стража. Робот считает урон хода так же,
+## как игра (Specials.resolve → "dmg": ряды × звено, взрывы, кристаллы и светлячки), ценит его W_DMG за единицу и W_BREAK,
+## если ход сбивает подготовленный удар (набранный за подготовку урон доходит до need). Удары делает игра после фигуры;
+## цель удара робот не учитывает (как невнимательный игрок). Строка «страж» в итоге — ударов и сбитых ударов за партию.
 ## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после (при одновременных
 ## прогонах и при прерывании — проверьте сохранение сами: победа робота записывает save.cfg).
 
@@ -81,6 +85,7 @@ const StarGoal := preload("res://scripts/star_goal.gd")  # 0.19: нормы зв
 const PetWalk := preload("res://scripts/pet_walk.gd")  # 0.21: шаг кротёнка к норке
 const Obstacles := preload("res://scripts/obstacles.gd")  # 0.22: цепи, лёд, лоза, светлячки
 const Endless := preload("res://scripts/endless.gd")  # 0.22: «Бесконечные глубины»
+const Guardian := preload("res://scripts/guardian.gd")  # 0.23: «Страж зала»
 # Номера фигур в расчётах робота — заведомо больше игровых, чтобы не совпасть.
 const SIM_ID := 1000000
 
@@ -105,6 +110,8 @@ const W_PET := 250.0     # 0.21: за единицу «расстояния» к
 const PET_LOOK := 24     # 0.21: на сколько шагов вперёд робот прогнозирует путь кротёнка
 const W_VINE := 30.0     # 0.22: за каждую клетку лозы на поле
 const W_VINE_CUT := 40.0 # 0.22: ход задел лозу — в этот ход она не вырастет
+const W_DMG := 250.0     # 0.23: за единицу урона стражу зала
+const W_BREAK := 400.0   # 0.23: ход сбивает подготовленный удар стража
 
 var look := false
 var tuck := false
@@ -214,6 +221,7 @@ func _initialize() -> void:
 		var fill := [0.0, 0.0]
 		var plist: Array = []
 		var booms := 0
+		var gstat := [0, 0, 0]  # 0.23: ударов стража, сбитых, партий-боёв
 		for gi in games:
 			seed(base_seed * 100003 + n * 1009 + gi)
 			G.start_level(n)
@@ -222,6 +230,10 @@ func _initialize() -> void:
 				fill = _fill()
 			var r := _play(max_pieces)
 			booms += G.bombs_blown
+			if G.goal == Guardian.GOAL:
+				gstat[0] += int(G.guard.hits)
+				gstat[1] += int(G.guard.broke)
+				gstat[2] += 1
 			sk.uses += r.skill_uses
 			sk.earned += G.skill_earned
 			sk.pieces += r.pieces
@@ -266,6 +278,9 @@ func _initialize() -> void:
 			100.0 * casc_games / games, 100.0 * c3_games / games, lvl_top]
 		print("%3d | %-8s %.1f | %2d %2d %3d | %3.0f %3.0f | %.2fs | %5.0f | %6.1f | %3.0f/%3.0f/%3.0f | %.2f | %4.1f | %.2f | %3d | %3d | %3.0f | %3.0f | ×%d" % [
 			row[0], G.goal, float(booms) / games, row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[10], row[11], row[12], row[13], row[14], row[15], row[16], row[17], row[18], row[19], row[20]])
+		if gstat[2] > 0:
+			print("    страж %s: здоровье %d, удар раз в %d, сбить %d; ударов за партию %.2f, сбито %.2f" % [G.guard.id, G.guard.max, G.guard.every, G.guard.need,
+				float(gstat[0]) / gstat[2], float(gstat[1]) / gstat[2]])
 		if args.get("dump", "") == "1":
 			print("PIECES %d %s" % [n, ",".join(plist.map(func(v): return str(v)))])
 		lines.append(("%d,%s,%.2f," % [n, G.goal, float(booms) / games]) + "%d,%d,%d,%.1f,%.1f,%.3f,%.1f,%.2f,%.2f,%.1f,%.1f,%.1f,%.3f,%.1f,%.3f,%d,%d,%.1f,%.1f,%d" % row.slice(1))
@@ -494,7 +509,7 @@ func _make(b: PackedInt32Array, ids: PackedInt32Array, t: int, cells: Array, r: 
 			nids[y * COLS + c.x + p.x] = new_id
 	var sim := _resolve(nb, nids)
 	var out := {"rot": r, "x": ox, "tx": slide.x, "ty": rest_y, "board": nb, "ids": nids, "crystals": sim.crystals, "lines": sim.lines,
-		"chain": sim.chain, "chest": sim.chest, "ff": sim.ff, "vine_cut": sim.vine_cut, "top_out": top_out, "home": false, "home_in": -1, "pet_cost": 0.0}
+		"chain": sim.chain, "chest": sim.chest, "ff": sim.ff, "vine_cut": sim.vine_cut, "dmg": sim.dmg, "top_out": top_out, "home": false, "home_in": -1, "pet_cost": 0.0}
 	if G.goal == "pet" and not top_out:
 		# 0.21: после фигуры и каскадов кротёнок шагает (PetWalk), затем прогноз: дойдёт ли он сам до норки
 		# за оставшиеся фигуры и насколько близко подойдёт (колонки до стены + ряды до ряда норки)
@@ -579,6 +594,11 @@ func _gain(p: Dictionary) -> float:
 			return W_SIDE * p.crystals + W_GOAL * p.ff
 		Endless.GOAL:  # 0.22: в забеге важно выжить — кристаллы и светлячки только очки
 			return W_SIDE * (p.crystals + p.ff)
+		Guardian.GOAL:  # 0.23: урон стражу; сбить подготовленный удар — ещё лучше
+			var gd: float = W_DMG * p.dmg
+			if str(G.guard.kind) != "" and int(G.guard.brk) + int(p.dmg) >= int(G.guard.need):
+				gd += W_BREAK
+			return gd
 	return W_CRYSTAL * p.crystals
 
 
@@ -593,6 +613,8 @@ func _wins(p: Dictionary) -> bool:
 			return G.ff_got + p.ff >= G.ff_need
 		Endless.GOAL:
 			return false
+		Guardian.GOAL:
+			return int(G.guard.hp) - int(p.dmg) <= 0
 	return G.crystals_left - p.crystals <= 0
 
 
