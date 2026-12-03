@@ -12,7 +12,7 @@ const PET_NOSE := Color("#FF8FB1")
 const HELMET := Color("#FFC93C")
 const AMBER := Color("#E39B2D")
 const AMBER_DARK := Color("#9A5A16")
-const BOOST_COLORS := {"bomb": Color("#FF7A2F"), "sticks": Color("#3FD0FF"), "skill": Color("#B46CFF"), "calm": Color("#3DDC97")}
+const BOOST_COLORS := {"bomb": Color("#FF7A2F"), "sticks": Color("#3FD0FF"), "skill": Color("#B46CFF"), "calm": Color("#3DDC97"), "hint": Color("#FFD36B")}
 const DOOR_GLOW := Color("#FFD36B")
 const BOOM_TIME := 0.55
 const OPEN_TIME := 1.2
@@ -405,6 +405,15 @@ static func boost_icon(g, c: Vector2, s: float, kind: String, a := 1.0) -> void:
 			g.draw_line(c + Vector2(0, -4) * k, c + Vector2(0, -15) * k, Color(0.12, 0.07, 0.22, a), 3.0 * k, true)
 			g.draw_line(c + Vector2(0, -4) * k, c + Vector2(8, -1) * k, Color(0.12, 0.07, 0.22, a), 3.0 * k, true)
 			g.draw_string(g.font, c + Vector2(-30, 28) * k, "20", HORIZONTAL_ALIGNMENT_CENTER, 60 * k, int(maxf(8.0, 15 * k)), Color(1, 1, 1, a))
+		"hint":  # 0.23: «Совиная подсказка» — совиные глаза и контур клетки
+			g._rbox(Rect2(c + Vector2(-21, 4) * k, Vector2(42, 18) * k), Color(col, 0.35 * a), 4 * k)
+			g.draw_rect(Rect2(c + Vector2(-21, 4) * k, Vector2(42, 18) * k), Color(col, a), false, 2.0 * k)
+			for sx in [-1.0, 1.0]:
+				var e := c + Vector2(sx * 10.0, -10.0) * k
+				g.draw_circle(e, 10.0 * k, Color(col, a), true, -1.0, true)
+				g.draw_circle(e, 6.5 * k, Color(0.12, 0.07, 0.22, a), true, -1.0, true)
+				g.draw_circle(e + Vector2(-2, -2) * k, 2.2 * k, Color(1, 1, 1, a), true, -1.0, true)
+			g.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -2) * k, c + Vector2(3, -2) * k, c + Vector2(0, 3) * k]), Color("#FF9F43", a))
 
 
 static func _oval(c: Vector2, rx: float, ry: float) -> PackedVector2Array:

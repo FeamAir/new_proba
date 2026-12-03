@@ -10,6 +10,8 @@ const I18n := preload("res://scripts/i18n.gd")
 const Catalog := preload("res://scripts/decor_catalog.gd")
 ## 0.22: главы, самоцветы залов, короны (scripts/chapters.gd)
 const Chapters := preload("res://scripts/chapters.gd")
+## 0.23: бустеры перед уровнем, карточки-награды, «Лавка Уха» (scripts/boosters.gd)
+const Boosters := preload("res://scripts/boosters.gd")
 
 const HEROES := ["owl", "axolotl", "puppy", "kitten"]
 
@@ -281,6 +283,16 @@ var notice_veteran := false
 var lantern := 0
 var lantern_fail := 0
 var boost_next := ""
+## 0.23 (scripts/boosters.gd, раздел [boosters]): запас бустеров (вид -> штук), подарок «Лавка Уха открылась!»
+## выдан / сообщение о нём ещё не показано, счётчик побед до карточки-награды, день покупки товара дня,
+## «запомнить выбор» перед уровнем (по умолчанию выключено) и последний выбор.
+var boosters: Dictionary = {}
+var boost_pack := false
+var notice_boost := false
+var card_wins := 0
+var shop_day := ""
+var boost_keep := false
+var boost_last: Array = []
 
 
 # ---------- Залы ----------
@@ -1165,6 +1177,7 @@ func save_to(cfg: ConfigFile) -> void:
 	cfg.set_value("meta", "lantern", lantern)  # 0.21
 	cfg.set_value("meta", "lantern_fail", lantern_fail)
 	cfg.set_value("meta", "boost_next", boost_next)
+	Boosters.save_to(self, cfg)  # 0.23
 
 
 func load_from(cfg: ConfigFile) -> void:
@@ -1245,6 +1258,7 @@ func load_from(cfg: ConfigFile) -> void:
 	lantern_fail = maxi(0, int(lf)) if (lf is int or lf is float) else 0
 	var bn = cfg.get_value("meta", "boost_next", "")
 	boost_next = bn if bn is String and bn in ["bomb", "sticks", "skill", "calm"] else ""
+	Boosters.load_from(self, cfg)  # 0.23: в старом сохранении — пустой запас
 	decor_owned = []
 	var dow = cfg.get_value("meta", "decor_owned", [])
 	if dow is Array:

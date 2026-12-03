@@ -228,6 +228,15 @@ var deep := {}                  # состояние забега (Endless.new_s
 var lift := 0.0                 # анимация подъёма ряда (1 → 0)
 var endless_best := 0           # рекорд глубины, м ([endless] в save.cfg)
 var endless_runs := 0
+# 0.23 (часть B): бустеры перед уровнем, карточки-награды, «Лавка Уха» (scripts/boosters.gd, boost_ui.gd);
+# «Совиная подсказка» (scripts/owl_hint.gd): действует, пока pieces_used < boost_hint; место — hint_cells
+const Boosters := preload("res://scripts/boosters.gd")
+const BoostUI := preload("res://scripts/boost_ui.gd")
+const OwlHint := preload("res://scripts/owl_hint.gd")
+var boost_ui
+var boost_hint := 0
+var hint_key := -1
+var hint_cells: Array = []
 
 var fall_timer := 0.0
 var lock_timer := 0.0
@@ -292,6 +301,7 @@ func _ready() -> void:
 	decor_ui = DecorateUI.new(self)
 	access_ui = AccessUI.new(self)
 	privacy = Privacy.new(self)
+	boost_ui = BoostUI.new(self)  # 0.23
 	play_hero.setup(self)  # 0.17: картинка героя панели (перерисовывается 20–30 раз в секунду)
 	home3d = Home3D.new()
 	home3d.name = "Home3D"
@@ -486,6 +496,7 @@ func start_level(n: int) -> void:
 	lantern_lit = int(meta.lantern)  # 0.21: бонусы «Фонаря Уха» и бустер из тайника-цели прошлого уровня
 	Lantern.start_bonus(self, lantern_lit, int(p.seed), int(p.rows))
 	ChestBoost.on_level_start(self)
+	Boosters.level_start(self, boost_ui.take_pending(n) if boost_ui else [])  # 0.23: бустеры, выбранные перед уровнем
 	if goal != Specials.GOAL_CRYSTALS:
 		_popup(I18n.t("goal_" + goal + "_start"), board_pos + Vector2(COLS * CELL / 2.0, 5 * CELL), ACCENT, 38)
 	play_hero.reset()
@@ -1088,6 +1099,9 @@ func _win() -> void:
 		lantern.on_up()
 	assist.on_win(level, pieces_used, access.slow)  # 0.17: победа с медленным падением отмечается в статистике
 	meta.shards += last_reward.total
+	if boost_ui:
+		boost_ui.on_win(not stars.has(level), stars.get(level, 0))  # 0.23: карточки-награды (каждая 3-я победа, финал зала)
+	Boosters.check_pack(meta, maxi(max_level, level + 1))  # 0.23: дошёл до уровня 11 — подарок «Лавка Уха открылась!»
 	stars[level] = maxi(stars.get(level, 0), last_stars)
 	if trophy_ui:
 		trophy_ui.on_win(meta.award_gem(level, max_level))  # 0.22: последний уровень зала — самоцвет в корону главы
@@ -1187,6 +1201,8 @@ func play_next() -> void:
 ## главы) — уровни больше не повторяются по кругу, вместо этого экран «Новая глава скоро».
 func play_level(n: int) -> void:
 	if Chapters.playable(n):
+		if boost_ui and boost_ui.before_level(n):
+			return  # 0.23: экран перед уровнем (цель и бустеры); «Играть» на нём начинает уровень
 		start_level(n)
 		return
 	go_home()
@@ -1235,6 +1251,8 @@ func _load() -> void:
 	if cfg.has_section("progress") and int(cfg.get_value("progress", "chapters", 0)) < Chapters.SAVE_VERSION:
 		max_level = Chapters.migrate(meta, max_level, stars)
 		_save()
+	if Boosters.check_pack(meta, max_level):
+		_save()  # 0.23: старый игрок (10+ уровней) — подарок «Лавка Уха открылась!»
 	level = mini(max_level, maxi(1, Chapters.last_level()))
 
 
@@ -1353,6 +1371,9 @@ func _process(delta: float) -> void:
 		notice_ui.update(delta)
 	if chapter_ui:
 		chapter_ui.update(delta)
+	if boost_ui:
+		boost_ui.update(delta)  # 0.23
+	OwlHint.update(self)
 	for idx in held.keys():
 		var n: String = held[idx]
 		if n in ["left", "right", "soft"]:
@@ -1373,6 +1394,8 @@ func _notification(what: int) -> void:
 		if chapter_ui and chapter_ui.active():
 			chapter_ui.back()  # 0.22
 			return
+		if boost_ui and boost_ui.back():
+			return  # 0.23: экран перед уровнем, карточки, лавка
 		if state == State.HOME and tour.back(self):
 			return  # 0.17: «Назад» — пропустить экскурсию
 		if state == State.HOME and decor_ui and decor_ui.back():
@@ -1417,7 +1440,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _key(e: InputEventKey) -> void:
-	if (notice_ui and notice_ui.active()) or (chapter_ui and chapter_ui.active()):
+	if (notice_ui and notice_ui.active()) or (chapter_ui and chapter_ui.active()) or (boost_ui and boost_ui.active()):
 		return  # 0.13: открыто окно (например, ввод имени) — клавиши не управляют игрой
 	match e.keycode:
 		KEY_LEFT: _press("left")
@@ -1454,6 +1477,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 	if chapter_ui and chapter_ui.active():
 		chapter_ui.tap(pos)  # 0.22: окно ветерана / «Новая глава скоро»
 		return
+	if boost_ui and boost_ui.tap(pos):
+		return  # 0.23: открытое окно бустеров забирает касания
 	match state:
 		State.SPLASH:
 			go_home()
@@ -1477,6 +1502,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 				return
 			if EndlessUI.tap_home(self, pos):
 				return  # 0.22: «Бесконечные глубины»
+			if boost_ui and boost_ui.tap_home(pos):
+				return  # 0.23: «Лавка Уха»
 			if not assist_ui.tap_home(pos) and not screens.tap_home(pos) and home3d:
 				home3d.touch(idx, pos, true)  # 0.12: мимо кнопок — камера 3D-дома
 			return
@@ -1573,6 +1600,8 @@ func _pause_menu_tap(pos: Vector2) -> void:
 
 
 func _touch_drag(idx: int, pos: Vector2, rel := Vector2.ZERO) -> void:
+	if boost_ui and boost_ui.active():
+		return  # 0.23: окно бустеров открыто — карта и дом не листаются
 	if state == State.HOME:
 		if decor_ui:
 			decor_ui.strip.move(idx, pos)
@@ -1608,6 +1637,9 @@ func _touch_drag(idx: int, pos: Vector2, rel := Vector2.ZERO) -> void:
 func _touch_up(idx: int, pos: Vector2) -> void:
 	held.erase(idx)
 	repeat_left.erase(idx)
+	if boost_ui and boost_ui.active():
+		board_touch.erase(idx)
+		return  # 0.23
 	if home3d:
 		home3d.touch(idx, pos, false)
 	if state == State.HOME:
@@ -1675,6 +1707,8 @@ func _draw() -> void:
 				trophy_ui.draw_home()
 			lantern.draw_home(self)  # 0.21: «Фонарь Уха»
 			EndlessUI.draw_home_button(self)  # 0.22: «Бесконечные глубины»
+			if boost_ui:
+				boost_ui.draw_home_button()  # 0.23: «Лавка Уха»
 			tour.draw(self)  # 0.17: экскурсия по главному экрану — поверх всего
 			if home3d and home3d.load_fade > 0.0:
 				LoadingUI.draw(self, Rect2(0, 0, W, H), home3d.load_fade, 1.0)  # фон загрузки гаснет
@@ -1700,6 +1734,7 @@ func _draw() -> void:
 	var z: Array = juice.board_zoom()  # 0.18: последний кристалл — лёгкое приближение поля
 	draw_set_transform(off + z[1] * (1.0 - z[0]), 0.0, Vector2(z[0], z[0]))
 	_draw_board()
+	OwlHint.draw(self)  # 0.23: «Совиная подсказка» — контур лучшего места
 	draw_set_transform(off)
 	draw_off = off
 	_draw_panel()
