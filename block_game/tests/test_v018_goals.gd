@@ -575,7 +575,10 @@ func _test_bot_same() -> void:
 		var p: Dictionary = Levels.params(n)
 		if Specials.goal_of(p) == "crystals" and int(p.get("bomb", 0)) == 0 and int(p.get("chest", 0)) == 0:
 			continue
+		var ov: Dictionary = g.level_override
+		g.level_override = ov.merged({"rise": 0})  # 0.23: подъём «Растущего камня» делает игра после хода — робот его не разыгрывает
 		g.start_level(n)
+		g.level_override = ov
 		for k in 6:
 			if g.state != g.State.PLAYING:
 				break
