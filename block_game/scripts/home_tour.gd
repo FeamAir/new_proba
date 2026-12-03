@@ -46,10 +46,12 @@ func should_start(g) -> bool:
 		return false
 	if g.trophy_ui and g.trophy_ui.panel_open:
 		return false
+	if g.chapter_ui and g.chapter_ui.active():
+		return false  # 0.22: окно ветерана / «Новая глава скоро»
 	if g.home3d and g.home3d.showing() and g.home3d.revealing():
-		return false  # сначала — показ нового кубка на полке
-	if not g.meta.trophies_pending(g.max_level).is_empty() and g.state_time < 8.0:
-		return false  # новый кубок ещё не показан — дать показу начаться
+		return false  # сначала — показ нового самоцвета на полке
+	if not g.meta.gems_pending(g.max_level).is_empty() and g.state_time < 8.0:
+		return false  # новый самоцвет ещё не показан — дать показу начаться
 	return true
 
 
@@ -85,7 +87,7 @@ func tap(g, pos: Vector2) -> bool:
 		finish(g)
 		if on_play:
 			g.play("click")
-			g.start_level(g.max_level)  # последний шаг — «Играть»: касание по кнопке сразу начинает уровень
+			g.play_next()  # последний шаг — «Играть»: касание по кнопке сразу начинает уровень (0.22: или «Новая глава скоро»)
 		return true
 	g.play("click")
 	step += 1

@@ -8,6 +8,8 @@ extends RefCounted
 
 const I18n := preload("res://scripts/i18n.gd")
 const Catalog := preload("res://scripts/decor_catalog.gd")
+## 0.22: главы, самоцветы залов, короны (scripts/chapters.gd)
+const Chapters := preload("res://scripts/chapters.gd")
 
 const HEROES := ["owl", "axolotl", "puppy", "kitten"]
 
@@ -193,8 +195,9 @@ const PER_NEW_STAR := 5
 const PER_BIG_CHAIN := 3     # за каждую цепочку ×3 и выше в партии
 const CHAIN_CAP := 12        # не больше 12 за цепочки
 
-# Залы: по 10 уровней, 10 залов (100 уровней таблицы scripts/levels.gd). После 100-го —
-# «Бесконечные глубины» (последняя строка HALLS), нумерация продолжается.
+# Залы: по 10 уровней, 10 залов главы 1 (уровни 1–100 таблицы scripts/levels.gd). 0.22: дальше — главы 2, 3, ...
+# (scripts/chapters.gd: свои названия и цвета залов — Chapters.hall_title(), gem_color()); здесь hall_index()
+# для уровней 101+ по-прежнему 10 (последняя строка HALLS — цвет «глубин»; прибавка за зал — как в зале 10).
 # Названия — scripts/i18n.gd, ключи hall_0 ... hall_10.
 const HALL_SIZE := 10
 const HALLS := [
@@ -217,6 +220,8 @@ const LAST_LEVEL := HALL_COUNT * HALL_SIZE
 ## Ступени богатства дома: сколько залов надо пройти для ступени 1, 2, 3.
 const HOME_STAGE_HALLS := [1, 3, 6]
 const METERS_PER_LEVEL := 12
+## 0.22: самый большой сквозной номер самоцвета, который читается из сохранения (100 глав)
+const GEM_MAX := 1000
 
 enum Buy { OK, OWNED, LOCKED, POOR, UNKNOWN }
 
@@ -252,14 +257,24 @@ var notice_sets := false
 ## 0.13: пол героев (герой -> "boy"/"girl"; нет записи — мальчик) и имена (герой -> имя; нет — без имени)
 var genders: Dictionary = {}
 var names: Dictionary = {}
-## 0.14: КУБКИ ЗАЛОВ. Кубок зала n (1..10) есть, если зал пройден (выводится из max_level, hall_done) —
-## поэтому старые сохранения получают кубки сами. Кубки общие для игрока: смена героя их не трогает,
-## они стоят на полке славы у любого героя. Рисунки — scripts/trophies.gd (2D) и scripts/home3d/trophy_*.gd (3D).
-## trophy_dates: номер зала -> дата получения "ГГГГ-ММ-ДД" (у залов, пройденных до 0.14, даты нет — «Пройден»).
-var trophy_dates: Dictionary = {}
-## Сколько кубков уже «появилось» на полке (камера один раз подлетает к полке при возвращении домой).
-## В старом сохранении поля нет (0): при первом входе в дом полка покажется со всеми кубками.
-var trophy_seen := 0
+## 0.22: САМОЦВЕТЫ ЗАЛОВ И КОРОНЫ ГЛАВ (scripts/chapters.gd; до 0.22 — кубки залов 1–10).
+## Самоцвет зала есть, если зал пройден (выводится из max_level) — общий для всех героев.
+## gem_dates: сквозной номер зала -> дата получения "ГГГГ-ММ-ДД" (у залов, пройденных до 0.14, даты нет —
+## «Пройден»). В сохранении до 0.22 — [meta] trophy_dates (те же номера 1–10): читается как даты самоцветов.
+## Для старых версий игры даты залов 1–10 по-прежнему пишутся и в trophy_dates.
+var gem_dates: Dictionary = {}
+## Сколько самоцветов уже «появилось» на полке (камера один раз подлетает к полке при возвращении домой).
+## В старом сохранении — [meta] trophy_seen; при переходе на 0.22 сбрасывается в 0 (полка один раз
+## покажет, как кубки стали самоцветами короны — gems_converted).
+var gem_seen := 0
+var gems_converted := false
+## 0.22: «Ветеран»: сколько уровней игрок прошёл до 0.22 (больше 100 — уровни 101+ были повторами);
+## 0 — не ветеран. veteran_stars — звёзды тех повторов (считаются в общих звёздах, game.gd total_stars()),
+## veteran_gift — подаренные осколки, notice_veteran — ещё не показано доброе сообщение (scripts/chapter_ui.gd).
+var veteran_levels := 0
+var veteran_stars := 0
+var veteran_gift := 0
+var notice_veteran := false
 ## 0.21: «Фонарь Уха» (scripts/lantern.gd): ступень 0..3 и уровень последнего поражения (победа на нём —
 ## уже не с первой попытки; 0 — нет). boost_next — бустер из тайника-цели на следующий уровень
 ## (scripts/chest_boost.gd, "" — нет). В старом сохранении полей нет — фонарь не горит.
@@ -334,53 +349,43 @@ static func hall_done(n: int, max_level: int) -> bool:
 	return max_level > n * HALL_SIZE
 
 
-# ---------- Кубки (0.14) ----------
+# ---------- Самоцветы залов (0.22; до 0.22 — кубки) ----------
 
-## Сколько кубков у игрока (пройдено залов таблицы, 0..10).
-static func trophy_count(max_level: int) -> int:
-	return clampi((max_level - 1) / HALL_SIZE, 0, HALL_COUNT)
-
-
-## Номера залов (1..10), чьи кубки получены.
-static func trophies(max_level: int) -> Array:
-	var out := []
-	for n in range(1, trophy_count(max_level) + 1):
-		out.append(n)
-	return out
+## Сколько самоцветов у игрока (пройдено залов с готовыми уровнями). Подробности — scripts/chapters.gd.
+static func gem_count(max_level: int) -> int:
+	return Chapters.gems_count(max_level)
 
 
-## Название кубка зала n (1..10) на текущем языке.
-static func trophy_name(n: int) -> String:
-	return I18n.t("trophy_%d" % clampi(n, 1, HALL_COUNT))
+## Номера полученных самоцветов (сквозные номера залов).
+static func gems(max_level: int) -> Array:
+	return Chapters.gems(max_level)
 
 
-## Кубок за победу на уровне level: номер зала (1..10), если это последний уровень зала и он пройден
-## впервые (max_before — max_level до победы), иначе 0.
-static func trophy_for_win(level: int, max_before: int) -> int:
-	if level < HALL_SIZE or level > LAST_LEVEL or level % HALL_SIZE != 0 or max_before > level:
-		return 0
-	return level / HALL_SIZE
-
-
-## Вручить кубок за победу (вызывается до обновления max_level): запоминает дату. Возвращает номер зала или 0.
-func award_trophy(level: int, max_before: int, date := "") -> int:
-	var n := trophy_for_win(level, max_before)
+## Вручить самоцвет за победу (вызывается до обновления max_level): запоминает дату.
+## Возвращает сквозной номер зала или 0.
+func award_gem(level: int, max_before: int, date := "") -> int:
+	var n := Chapters.gem_for_win(level, max_before)
 	if n > 0:
-		trophy_dates[n] = date if date != "" else Time.get_date_string_from_system()
+		gem_dates[n] = date if date != "" else Time.get_date_string_from_system()
 	return n
 
 
-## Дата получения кубка зала n ("ГГГГ-ММ-ДД") или "" (неизвестна — зал пройден до 0.14).
-func trophy_date(n: int) -> String:
-	return String(trophy_dates.get(n, ""))
+## Дата получения самоцвета n ("ГГГГ-ММ-ДД") или "" (неизвестна — зал пройден до 0.14).
+func gem_date(n: int) -> String:
+	return String(gem_dates.get(n, ""))
 
 
 ## Подпись «Пройден: 25.11.2026» / «Пройден» (дата неизвестна).
-func trophy_done_text(n: int) -> String:
-	var d := trophy_date(n)
+func gem_done_text(n: int) -> String:
+	var d := gem_date(n)
 	if d == "":
 		return I18n.t("trophy_done")
 	return I18n.t("trophy_done_on") % format_date(d)
+
+
+## Дата, когда собрана корона главы ch (дата её 10-го самоцвета) или "".
+func crown_date(ch: int) -> String:
+	return gem_date(Chapters.gem_id(ch, Chapters.HALLS_PER_CHAPTER))
 
 
 ## "2026-11-25" -> «25.11.2026» (ru) / «Nov 25, 2026» (en).
@@ -395,16 +400,22 @@ static func format_date(d: String) -> String:
 	return "%s %d, %s" % [months[m - 1], int(p[2]), p[0]]
 
 
-## Кубки, которые ещё не «появились» на полке (номера залов по порядку).
-func trophies_pending(max_level: int) -> Array:
+## Самоцветы, которые ещё не «появились» на полке (номера по порядку).
+func gems_pending(max_level: int) -> Array:
 	var out := []
-	for n in range(trophy_seen + 1, trophy_count(max_level) + 1):
+	for n in range(gem_seen + 1, gem_count(max_level) + 1):
 		out.append(n)
 	return out
 
 
-func mark_trophies_seen(max_level: int) -> void:
-	trophy_seen = maxi(trophy_seen, trophy_count(max_level))
+func mark_gems_seen(max_level: int) -> void:
+	gem_seen = maxi(gem_seen, gem_count(max_level))
+	gems_converted = false
+
+
+## Целое из сохранения (число в пределах lo..hi; испорченное — lo)
+static func _int_or(v, lo: int, hi: int) -> int:
+	return clampi(int(v), lo, hi) if (v is int or v is float) else lo
 
 
 static func _valid_date(d) -> bool:
@@ -1137,8 +1148,20 @@ func save_to(cfg: ConfigFile) -> void:
 	cfg.set_value("meta", "notice_sets", notice_sets)
 	cfg.set_value("meta", "genders", genders)
 	cfg.set_value("meta", "names", names)
-	cfg.set_value("meta", "trophy_dates", trophy_dates)
-	cfg.set_value("meta", "trophy_seen", trophy_seen)
+	cfg.set_value("meta", "gem_dates", gem_dates)  # 0.22
+	cfg.set_value("meta", "gem_seen", gem_seen)
+	cfg.set_value("meta", "gems_converted", gems_converted)
+	cfg.set_value("meta", "veteran_levels", veteran_levels)
+	cfg.set_value("meta", "veteran_stars", veteran_stars)
+	cfg.set_value("meta", "veteran_gift", veteran_gift)
+	cfg.set_value("meta", "notice_veteran", notice_veteran)
+	# для старых версий игры: даты залов главы 1 и показ — как кубки
+	var td := {}
+	for n in gem_dates:
+		if n <= HALL_COUNT:
+			td[n] = gem_dates[n]
+	cfg.set_value("meta", "trophy_dates", td)
+	cfg.set_value("meta", "trophy_seen", mini(gem_seen, HALL_COUNT))
 	cfg.set_value("meta", "lantern", lantern)  # 0.21
 	cfg.set_value("meta", "lantern_fail", lantern_fail)
 	cfg.set_value("meta", "boost_next", boost_next)
@@ -1198,16 +1221,23 @@ func load_from(cfg: ConfigFile) -> void:
 		for k in nm:
 			if k is String and HEROES.has(k) and nm[k] is String and clean_name(nm[k]) != "":
 				names[k] = clean_name(nm[k])
-	# 0.14: даты кубков и сколько кубков уже показано на полке; в старом сохранении их нет
-	trophy_dates = {}
-	var td = cfg.get_value("meta", "trophy_dates", {})
+	# 0.22: даты самоцветов; в сохранении до 0.22 — даты кубков 0.14 (trophy_dates, залы 1–10)
+	gem_dates = {}
+	var td = cfg.get_value("meta", "gem_dates", {}) if cfg.has_section_key("meta", "gem_dates") else cfg.get_value("meta", "trophy_dates", {})
 	if td is Dictionary:
 		for k in td:
 			var n := int(k) if (k is int or (k is String and k.is_valid_int())) else 0
-			if n >= 1 and n <= HALL_COUNT and _valid_date(td[k]):
-				trophy_dates[n] = td[k]
-	var ts = cfg.get_value("meta", "trophy_seen", 0)
-	trophy_seen = clampi(int(ts), 0, HALL_COUNT) if (ts is int or ts is float) else 0
+			if n >= 1 and n <= GEM_MAX and _valid_date(td[k]):
+				gem_dates[n] = td[k]
+	var ts = cfg.get_value("meta", "gem_seen", cfg.get_value("meta", "trophy_seen", 0))
+	gem_seen = clampi(int(ts), 0, GEM_MAX) if (ts is int or ts is float) else 0
+	var b_gems_converted = cfg.get_value("meta", "gems_converted", false)
+	gems_converted = b_gems_converted is bool and b_gems_converted
+	veteran_levels = _int_or(cfg.get_value("meta", "veteran_levels", 0), 0, 1000000)
+	veteran_stars = _int_or(cfg.get_value("meta", "veteran_stars", 0), 0, 3000000)
+	veteran_gift = _int_or(cfg.get_value("meta", "veteran_gift", 0), 0, 100000)
+	var b_notice_veteran = cfg.get_value("meta", "notice_veteran", false)
+	notice_veteran = b_notice_veteran is bool and b_notice_veteran
 	# 0.21: «Фонарь Уха» и бустер на следующий уровень; в старом сохранении их нет
 	var ln = cfg.get_value("meta", "lantern", 0)
 	lantern = clampi(int(ln), 0, 3) if (ln is int or ln is float) else 0

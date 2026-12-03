@@ -293,7 +293,10 @@ func _test_saves() -> void:
 	fresh()
 	g._load()
 	check(g.max_level == 14 and g.meta.hero == "kitten" and not g.tour.done, "старое сохранение: прогресс цел, экскурсия не пройдена")
+	# 0.22: в старом сохранении кубки стали самоцветами — сначала полка покажет их (до 8 с), потом экскурсия
 	home_wait()
+	check(not g.tour.active() and not g.meta.gems_pending(g.max_level).is_empty(), "0.22: сначала — показ самоцветов на полке")
+	home_wait(9.0)
 	check(g.tour.active(), "старый игрок — экскурсия при следующем входе")
 	g._touch_down(0, g.tour.skip_rect(g).get_center())
 	fresh()

@@ -368,26 +368,14 @@ const STR := {
 		"forge_buy_have": "Already yours",
 		"forge_worn": "Worn: %s",
 		"forge_took_off": "Taken off: %s",
-		# 0.14: кубки
-		"trophy_1": "Amethyst Cup",
-		"trophy_2": "Emerald Chalice",
-		"trophy_3": "Flame Cup",
-		"trophy_4": "Frost Goblet",
-		"trophy_5": "Golden Heart",
-		"trophy_6": "Sapphire Wave",
-		"trophy_7": "Amber Drop",
-		"trophy_8": "Moon Cup",
-		"trophy_9": "Firefly Lantern",
-		"trophy_10": "Crystal Crown",
-		"trophy_new": "New trophy!",
+		# 0.14: кубки; 0.22 — полка корон (самоцветы и короны — STR_022_CROWNS)
 		"trophy_for": "for completing: %s",
 		"trophy_done": "Completed",
 		"trophy_done_on": "Completed: %s",
-		"trophy_locked": "Complete hall %d to win it",
-		"trophy_shelf": "Hall of Fame",
-		"trophy_button": "Trophies",
+		"trophy_shelf": "Shelf of Fame",
+		"trophy_button": "Crowns",
 		"trophy_on_shelf": "It's on your shelf at home!",
-		"trophy_tap": "Tap a trophy",
+		"trophy_tap": "Tap a crown",
 		# 0.17: герой и удобство
 		"pause_access": "Accessibility",
 		"access_title": "Accessibility",
@@ -742,26 +730,14 @@ const STR := {
 		"forge_buy_have": "Уже есть",
 		"forge_worn": "Надето: %s",
 		"forge_took_off": "Снято: %s",
-		# 0.14: кубки
-		"trophy_1": "Аметистовый кубок",
-		"trophy_2": "Изумрудная чаша",
-		"trophy_3": "Огненный кубок",
-		"trophy_4": "Ледяной бокал",
-		"trophy_5": "Золотое сердце",
-		"trophy_6": "Сапфировая волна",
-		"trophy_7": "Янтарная капля",
-		"trophy_8": "Лунный кубок",
-		"trophy_9": "Фонарь светлячков",
-		"trophy_10": "Кристальная корона",
-		"trophy_new": "Новый кубок!",
+		# 0.14: кубки; 0.22 — полка корон (самоцветы и короны — STR_022_CROWNS)
 		"trophy_for": "за прохождение: %s",
 		"trophy_done": "Пройден",
 		"trophy_done_on": "Пройден: %s",
-		"trophy_locked": "Пройди зал %d, чтобы получить",
 		"trophy_shelf": "Полка славы",
-		"trophy_button": "Кубки",
-		"trophy_on_shelf": "Он уже ждёт на полке дома!",
-		"trophy_tap": "Нажми на кубок",
+		"trophy_button": "Короны",
+		"trophy_on_shelf": "Она уже ждёт на полке дома!",
+		"trophy_tap": "Нажми на корону",
 		# 0.17: герой и удобство
 		"pause_access": "Удобство",
 		"access_title": "Удобство",
@@ -784,10 +760,10 @@ static func has(key: String) -> bool:
 	return has_in(DEFAULT, key)
 
 
-## Словари языка l: основной и блоки версий (0.15, 0.16, 0.17, 0.18, 0.18 «праздник каскада», 0.19 «звёзды», 0.21 «умение героя»)
+## Словари языка l: основной и блоки версий (0.15, 0.16, 0.17, 0.18, 0.18 «праздник каскада», 0.19 «звёзды», 0.21 «умение героя», 0.22 «короны»)
 static func _dicts(l: String) -> Array:
 	return [STR.get(l, {}), STR_015.get(l, {}), STR_016.get(l, {}), STR_017_TOUR.get(l, {}), STR_018.get(l, {}), STR_018_FUN.get(l, {}), STR_018_GOALS.get(l, {}), STR_PRIVACY.get(l, {}), STR_019_STARS.get(l, {}), STR_021_SKILL.get(l, {}), STR_021_GOALS.get(l, {}),
-		STR_022_DEPTHS.get(l, {})]
+		STR_022_DEPTHS.get(l, {}), STR_022_CROWNS.get(l, {})]
 
 
 ## Есть ли ключ в языке l (в основном словаре или в блоках версий)
@@ -1279,7 +1255,7 @@ const STR_017_TOUR := {
 		"tour_decorate": "Make your home cozy",
 		"tour_forge": "Collect a set and Master Hoot will forge a legendary item",
 		"tour_map": "Replay levels to earn more stars",
-		"tour_trophies": "Clear a hall to put its trophy in the Hall of Fame",
+		"tour_trophies": "Clear a hall to set its gem in your crown",
 		"tour_avatar": "There are four buddies, each with their own wardrobe and home. Switch buddies in the Wardrobe",
 		"tour_lang": "Change the game language",
 		"tour_play": "Let's go find some crystals!",
@@ -1293,7 +1269,7 @@ const STR_017_TOUR := {
 		"tour_decorate": "Обставь свой дом",
 		"tour_forge": "Собери набор — мастер Ух выкует легендарную вещь",
 		"tour_map": "Переигрывай уровни ради звёзд",
-		"tour_trophies": "За каждый зал — кубок на полку славы",
+		"tour_trophies": "За каждый зал — самоцвет в корону",
 		"tour_avatar": "Друзей четверо: у каждого свой гардероб и дом. Сменить друга можно в гардеробе",
 		"tour_lang": "Язык игры",
 		"tour_play": "Вперёд за кристаллами!",
@@ -1306,7 +1282,7 @@ const STR_017_TOUR := {
 
 # ---------- 0.18: «Родной окрас», снять вещь, полка кубков ----------
 ## card_natural — карточка слота «Окраска» (вернуть прежний вид), card_bare — карточка «ничего» в других слотах;
-## shelf_* — кнопки и подсказка у полки кубков в 3D-доме (обзор от первого лица).
+## shelf_* — кнопки и подсказка у полки славы (0.22: короны глав) в 3D-доме (обзор от первого лица).
 const STR_018 := {
 	"en": {
 		"card_natural": "Natural look",
@@ -1757,5 +1733,96 @@ const STR_022_DEPTHS := {
 		"end_to_medal_1": "До серебра ещё %d м",
 		"end_to_medal_2": "До золота ещё %d м",
 		"end_all_medals": "Все три медали!",
+	},
+}
+
+
+# ---------- 0.22: залы → главы → короны (scripts/chapters.gd, trophy_ui.gd, chapter_ui.gd) ----------
+## Самоцветы залов главы 1 (gem_1..gem_10, цвета — залов), короны глав, «скоро», медаль и окно ветерана,
+## экран «Новая глава скоро», «Зал славы».
+const STR_022_CROWNS := {
+	"en": {
+		"chapter_n": "Chapter %d",
+		"chapter_name_1": "Crystal Cave",
+		"crown_name": "Chapter %d Crown",
+		"hall_generic": "Hall %d · Chapter %d",
+		"gem_1": "Amethyst",
+		"gem_2": "Emerald",
+		"gem_3": "Fire Opal",
+		"gem_4": "Aquamarine",
+		"gem_5": "Ruby Heart",
+		"gem_6": "Sapphire",
+		"gem_7": "Amber",
+		"gem_8": "Moonstone",
+		"gem_9": "Peridot",
+		"gem_10": "Pink Diamond",
+		"gem_generic": "Hall %d Gem",
+		"gem_new": "New gem!",
+		"gem_in_crown": "Crown gems: %d / %d",
+		"crown_complete": "Crown complete!",
+		"crown_done": "Complete",
+		"crown_done_on": "Complete: %s",
+		"crown_gems": "%d / %d gems",
+		"crown_locked": "Clear the first hall to begin",
+		"chapter_soon_short": "Soon",
+		"chapter_soon_label": "Chapter %d · coming soon",
+		"chapter_soon_play": "New chapter coming soon!",
+		"gems_converted": "Trophies became gems!",
+		"gems_converted_sub": "They shine in the %s crown",
+		"shelf_count": "Crowns: %d · Gems: %d",
+		"album_button": "Hall of Fame",
+		"album_title": "Hall of Fame",
+		"levels_forms": "level|levels|levels",
+		"veteran_badge": "Veteran: %d %s",
+		"veteran_badge_short": "Veteran\n%d",
+		"veteran_title": "Thank you for playing!",
+		"veteran_text": "You cleared %d %s — that's amazing! The Crystal Cave crown is complete, and next comes Chapter 2 with brand-new halls. Your medal stays on the shelf.",
+		"veteran_gift": "Gift: %d %s",
+		"veteran_ok": "Hooray!",
+		"chapter_end_title": "New chapter coming soon!",
+		"end_text": "You've cleared every hall of the %s. New halls are being dug right now! Meanwhile, try the Endless Depths.",
+		"end_endless": "Endless Depths",
+	},
+	"ru": {
+		"chapter_n": "Глава %d",
+		"chapter_name_1": "Кристальная пещера",
+		"crown_name": "Корона главы %d",
+		"hall_generic": "Зал %d · Глава %d",
+		"gem_1": "Аметист",
+		"gem_2": "Изумруд",
+		"gem_3": "Огненный опал",
+		"gem_4": "Аквамарин",
+		"gem_5": "Рубиновое сердце",
+		"gem_6": "Сапфир",
+		"gem_7": "Янтарь",
+		"gem_8": "Лунный камень",
+		"gem_9": "Хризолит",
+		"gem_10": "Розовый алмаз",
+		"gem_generic": "Самоцвет зала %d",
+		"gem_new": "Новый самоцвет!",
+		"gem_in_crown": "В короне: %d из %d",
+		"crown_complete": "Корона собрана!",
+		"crown_done": "Собрана",
+		"crown_done_on": "Собрана: %s",
+		"crown_gems": "Самоцветов: %d из %d",
+		"crown_locked": "Пройди первый зал главы",
+		"chapter_soon_short": "Скоро",
+		"chapter_soon_label": "Глава %d · скоро",
+		"chapter_soon_play": "Новая глава скоро!",
+		"gems_converted": "Кубки стали самоцветами!",
+		"gems_converted_sub": "Они сияют в короне: %s",
+		"shelf_count": "Корон: %d · Самоцветов: %d",
+		"album_button": "Зал славы",
+		"album_title": "Зал славы",
+		"levels_forms": "уровень|уровня|уровней",
+		"veteran_badge": "Ветеран: %d %s",
+		"veteran_badge_short": "Ветеран\n%d",
+		"veteran_title": "Спасибо, что ты с нами!",
+		"veteran_text": "Ты прошёл %d %s — это здорово! Корона Кристальной пещеры собрана целиком, а дальше тебя ждёт Глава 2 с новыми залами. Медаль ветерана останется на полке.",
+		"veteran_gift": "Подарок: %d %s",
+		"veteran_ok": "Ура!",
+		"chapter_end_title": "Новая глава скоро!",
+		"end_text": "Ты прошёл все залы главы «%s». Новые залы уже копают! А пока — Бесконечные глубины.",
+		"end_endless": "Бесконечные глубины",
 	},
 }

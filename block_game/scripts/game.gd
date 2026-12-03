@@ -42,7 +42,10 @@ const ForgeUI := preload("res://scripts/forge_ui.gd")
 const NoticeUI := preload("res://scripts/notice_ui.gd")
 const Home3D := preload("res://scripts/home3d/home3d.gd")  # 0.12: 3D-дома
 const LoadingUI := preload("res://scripts/loading_ui.gd")  # 0.19: экран «Строим домик» (3D-дом строится по частям)
-const TrophyUI := preload("res://scripts/trophy_ui.gd")  # 0.14: кубки залов
+const TrophyUI := preload("res://scripts/trophy_ui.gd")  # 0.14: кубки залов; 0.22: самоцветы и короны глав
+## 0.22: главы (scripts/chapters.gd), окно ветерана и экран «Новая глава скоро» (scripts/chapter_ui.gd)
+const Chapters := preload("res://scripts/chapters.gd")
+const ChapterUI := preload("res://scripts/chapter_ui.gd")
 const DecorateUI := preload("res://scripts/decorate_ui.gd")  # 0.15: режим украшения комнаты
 ## 0.17: герой рядом с полем (scripts/play_hero.gd) и «Удобство» (scripts/access.gd, access_ui.gd)
 const PlayHero := preload("res://scripts/play_hero.gd")
@@ -149,7 +152,8 @@ var assist_ui
 var forge_ui                  # 0.12: Кристальная кузница
 var notice_ui                 # 0.12b: сообщение об обновлении гардероба, имя друга; 0.16: подсказка при первой смене друга
 var home3d                    # 0.12: 3D-дом на экране «Дом» (scripts/home3d/home3d.gd)
-var trophy_ui                 # 0.14: «Новый кубок!», кнопка «Кубки», полка славы 2D
+var trophy_ui                 # 0.14: «Новый кубок!», кнопка «Кубки», полка славы 2D (0.22: самоцветы, короны)
+var chapter_ui                # 0.22: окно ветерана, «Новая глава скоро! А пока — Бесконечные глубины»
 var decor_ui                  # 0.15: режим украшения комнаты (scripts/decorate_ui.gd)
 var play_hero = PlayHero.new()  # 0.17: герой на панели уровня
 var access = Access.new()       # 0.17: настройки «Удобство»
@@ -284,6 +288,7 @@ func _ready() -> void:
 	forge_ui = ForgeUI.new(self)
 	notice_ui = NoticeUI.new(self)
 	trophy_ui = TrophyUI.new(self)
+	chapter_ui = ChapterUI.new(self)
 	decor_ui = DecorateUI.new(self)
 	access_ui = AccessUI.new(self)
 	privacy = Privacy.new(self)
@@ -1085,9 +1090,9 @@ func _win() -> void:
 	meta.shards += last_reward.total
 	stars[level] = maxi(stars.get(level, 0), last_stars)
 	if trophy_ui:
-		trophy_ui.on_win(meta.award_trophy(level, max_level))  # 0.14: последний уровень зала — кубок
+		trophy_ui.on_win(meta.award_gem(level, max_level))  # 0.22: последний уровень зала — самоцвет в корону главы
 	else:
-		meta.award_trophy(level, max_level)
+		meta.award_gem(level, max_level)
 	max_level = maxi(max_level, level + 1)
 	_save()
 	_set_state(State.WIN)
@@ -1172,6 +1177,28 @@ func step(delta: float) -> void:
 
 # ---------- Сохранение ----------
 
+## 0.22: «Играть» на экране «Дом» (и Enter, последний шаг экскурсии): следующий уровень; все готовые уровни
+## пройдены — экран «Новая глава скоро! А пока — Бесконечные глубины» (scripts/chapter_ui.gd).
+func play_next() -> void:
+	play_level(max_level)
+
+
+## 0.22: уровень n из меню (карта, «Дальше» на экране победы): нет раскладки (после последней готовой
+## главы) — уровни больше не повторяются по кругу, вместо этого экран «Новая глава скоро».
+func play_level(n: int) -> void:
+	if Chapters.playable(n):
+		start_level(n)
+		return
+	go_home()
+	if chapter_ui:
+		chapter_ui.open_end()
+
+
+## 0.22: «Бесконечные глубины» с экрана «Новая глава скоро» — новый забег.
+func open_endless() -> void:
+	start_endless()
+
+
 ## Домой; при первом запуске (герой не выбран) — экран «Выбери друга».
 func go_home() -> void:
 	_set_state(State.HOME if meta.hero != "" else State.PICK_HERO)
@@ -1203,7 +1230,12 @@ func _load() -> void:
 		_save()
 	elif meta.migrated > 0:
 		_save()  # 0.12b: старые общие вещи вернулись осколками — сразу запомнить
-	level = max_level
+	# 0.22: сохранение до глав — кубки стали самоцветами, прошедшим больше 100 уровней — корона главы 1,
+	# продолжение с уровня 101 (scripts/chapters.gd migrate); в новом сохранении есть [progress] chapters
+	if cfg.has_section("progress") and int(cfg.get_value("progress", "chapters", 0)) < Chapters.SAVE_VERSION:
+		max_level = Chapters.migrate(meta, max_level, stars)
+		_save()
+	level = mini(max_level, maxi(1, Chapters.last_level()))
 
 
 ## Переключить язык (по кругу: en -> ru -> en) и запомнить выбор в save.cfg.
@@ -1233,6 +1265,7 @@ static func legacy_gift(total: int) -> int:
 func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "max_level", max_level)
+	cfg.set_value("progress", "chapters", Chapters.SAVE_VERSION)  # 0.22: прогрессия глав (миграция сделана)
 	cfg.set_value("progress", "stars", stars)
 	cfg.set_value("settings", "music", music_on)
 	cfg.set_value("settings", "sfx", sfx_on)
@@ -1248,8 +1281,9 @@ func _save() -> void:
 	cfg.save(SAVE_PATH)
 
 
+## Все звёзды (0.22: и звёзды повторов 101+ ветерана до 0.22 — meta.veteran_stars)
 func total_stars() -> int:
-	var t := 0
+	var t: int = meta.veteran_stars
 	for k in stars:
 		t += stars[k]
 	return t
@@ -1317,6 +1351,8 @@ func _process(delta: float) -> void:
 		forge_ui.update(delta)
 	if notice_ui:
 		notice_ui.update(delta)
+	if chapter_ui:
+		chapter_ui.update(delta)
 	for idx in held.keys():
 		var n: String = held[idx]
 		if n in ["left", "right", "soft"]:
@@ -1333,6 +1369,9 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if notice_ui and notice_ui.active():
 			notice_ui.back()
+			return
+		if chapter_ui and chapter_ui.active():
+			chapter_ui.back()  # 0.22
 			return
 		if state == State.HOME and tour.back(self):
 			return  # 0.17: «Назад» — пропустить экскурсию
@@ -1378,7 +1417,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _key(e: InputEventKey) -> void:
-	if notice_ui and notice_ui.active():
+	if (notice_ui and notice_ui.active()) or (chapter_ui and chapter_ui.active()):
 		return  # 0.13: открыто окно (например, ввод имени) — клавиши не управляют игрой
 	match e.keycode:
 		KEY_LEFT: _press("left")
@@ -1394,7 +1433,7 @@ func _key(e: InputEventKey) -> void:
 				pause_game()
 		KEY_ENTER:
 			if state == State.HOME:
-				start_level(max_level)
+				play_next()
 
 
 func _press(n: String) -> void:
@@ -1411,6 +1450,9 @@ func _press(n: String) -> void:
 func _touch_down(idx: int, pos: Vector2) -> void:
 	if notice_ui and notice_ui.active():
 		notice_ui.tap(pos)  # 0.12b: открытое окно забирает касания
+		return
+	if chapter_ui and chapter_ui.active():
+		chapter_ui.tap(pos)  # 0.22: окно ветерана / «Новая глава скоро»
 		return
 	match state:
 		State.SPLASH:
@@ -2068,7 +2110,8 @@ func _draw_overlay() -> void:
 			screens.draw_win()
 			if trophy_ui:
 				trophy_ui.draw_win()
-			lantern.draw_win(self)  # 0.21: фонарь у героя; выбор бустера из тайника-цели — поверх
+			if not (trophy_ui and trophy_ui.ceremony()):  # 0.22: крупный показ самоцвета/короны — без фонаря поверх
+				lantern.draw_win(self)  # 0.21: фонарь у героя; выбор бустера из тайника-цели — поверх
 			ChestBoost.draw_pick(self)
 		State.LOSE when mode == Endless.MODE:
 			EndlessUI.draw_lose(self)  # 0.22: итог забега — глубина против рекорда, медали

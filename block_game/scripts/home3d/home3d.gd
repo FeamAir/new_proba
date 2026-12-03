@@ -92,6 +92,8 @@ var trophy_focus := 0
 var shelf_focus := false
 var reveal_halls: Array = []
 var reveal_t := -1.0
+## 0.22: этот показ — первый после перехода кубков в самоцветы (подпись «Кубки стали самоцветами короны»)
+var reveal_converted := false
 
 
 func setup(game) -> void:
@@ -363,8 +365,9 @@ func _build(k: String, st: int) -> void:
 func make_room(k: String, st: int):
 	var r = ROOMS[k].new()
 	r.setup(k, st, g.meta.decor_placed.get(k, {}), g.meta.outfit(), quality == "high", g.meta.decor_rot.get(k, {}), g.meta.room_of(k))
-	r.trophies_done = Meta.trophies(g.max_level)
-	r.trophies_hidden = g.meta.trophies_pending(g.max_level)
+	r.trophies_done = Meta.gems(g.max_level)  # 0.22: самоцветы залов в коронах глав
+	r.trophies_hidden = g.meta.gems_pending(g.max_level)
+	r.veteran = g.meta.veteran_levels
 	return r
 
 
@@ -507,8 +510,10 @@ func _sync(delta: float) -> void:
 	room.set_markers(decorating or mode == "stage")  # 0.15: метки «+» — только в режиме украшения
 	room.set_outfit(g.meta.outfit())
 	# 0.14: кубки (общие для всех героев) и что сейчас в фокусе камеры
-	var hid: Array = g.meta.trophies_pending(g.max_level).filter(func(n): return not reveal_halls.has(n))
-	room.set_trophies(Meta.trophies(g.max_level), hid)
+	var hid: Array = g.meta.gems_pending(g.max_level).filter(func(n): return not reveal_halls.has(n))
+	room.set_trophies(Meta.gems(g.max_level), hid)
+	if room.veteran != g.meta.veteran_levels:
+		room.set_veteran(g.meta.veteran_levels)
 	trophy_focus = room.focused_trophy()
 	shelf_focus = room.focused_shelf()
 	if _pending_spot != "":
@@ -685,13 +690,16 @@ func _reveal_step(delta: float) -> void:
 		return
 	if _home_time < REVEAL_AFTER or room.shelf == null or room.cam.is_touching() or _pending_spot != "" or (g.decor_ui and g.decor_ui.active):
 		return
-	var p: Array = g.meta.trophies_pending(g.max_level)
+	if g.chapter_ui and g.chapter_ui.active():
+		return  # 0.22: сначала — окно ветерана / «Новая глава скоро»
+	var p: Array = g.meta.gems_pending(g.max_level)
 	if p.is_empty():
 		return
 	reveal_halls = p
+	reveal_converted = g.meta.gems_converted
 	reveal_t = 0.0
 	room.reveal_trophies(p)
-	g.meta.mark_trophies_seen(g.max_level)
+	g.meta.mark_gems_seen(g.max_level)
 	if g.has_method("_save"):
 		g._save()
 	g.play("levelup", 1.15, -4.0)
