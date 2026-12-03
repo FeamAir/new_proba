@@ -70,16 +70,25 @@ static func warn_bar(g, k := 1.0) -> void:
 		g.draw_colored_polygon(PackedVector2Array([c + Vector2(-12, 8), c + Vector2(12, 8), c + Vector2(0, -6)]), Color(RED, a))
 
 
+## Видна полоска-предупреждение и отсчёт (до подъёма Rise.WARN фигуры или меньше, идёт игра).
+static func warning(g) -> bool:
+	return Rise.on(g) and g.state == g.State.PLAYING and int(g.rise_left) <= Rise.WARN
+
+
+## Видна плашка «Камень растёт снизу!» (первые 2 фигуры уровня с подъёмом).
+static func tip_on(g) -> bool:
+	return Rise.on(g) and g.state == g.State.PLAYING and int(g.pieces_used) < 2
+
+
 ## Поверх поля на уровне с подъёмом.
 func draw(g) -> void:
 	if not Rise.on(g):
 		return
-	var playing: bool = g.state == g.State.PLAYING
-	var left := int(g.rise_left)
-	if playing and left <= Rise.WARN:
+	if warning(g):
+		var left := int(g.rise_left)
 		warn_bar(g, 1.0 if left <= 1 else 0.6)
 		_countdown(g, left)
-	if playing and int(g.pieces_used) < 2:
+	if tip_on(g):
 		_tip(g)
 	_draw_flyers(g)
 

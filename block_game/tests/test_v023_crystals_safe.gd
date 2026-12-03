@@ -12,6 +12,8 @@ extends SceneTree
 ##   кристалл уходит только очисткой/взрывом/подкопом, которые его засчитали; победа по цели «кристаллы» —
 ##   только когда на поле их нет;
 ##   забеги «Бесконечных глубин»: кристаллов на поле = было − засчитанные + пришедшие с новыми рядами;
+##   0.23 «Растущий камень» на уровнях (Rise.rise): всё поле вверх, кристаллы целы, пришедший с рядом кристалл —
+##   в счётчике; партии всех уровней с подъёмом — в сверке «поле = счётчик»;
 ##   подъём рядов и его полоска — только в забеге: после забега/боя обычный уровень их не получает, даже если
 ##   mode остался от забега; состояние стража в забег не переходит.
 ## Запуск: godot --headless --path block_game -s tests/test_v023_crystals_safe.gd
@@ -25,6 +27,7 @@ const Endless := preload("res://scripts/endless.gd")
 const HeroSkill := preload("res://scripts/hero_skill.gd")
 const Assist := preload("res://scripts/assist.gd")
 const Levels := preload("res://scripts/levels.gd")
+const Rise := preload("res://scripts/rise.gd")
 const SAVE := "user://save.cfg"
 const HEROES := ["owl", "axolotl", "puppy", "kitten"]
 
@@ -89,6 +92,7 @@ func _run() -> void:
 	_fresh()
 	g._layout()
 	_test_rise_sweep()
+	_test_level_rise_sweep()
 	_test_wall_sweep()
 	_test_drops_frost_sweep()
 	_test_obstacles_sweep()
@@ -173,6 +177,40 @@ func _test_rise_sweep() -> void:
 	check(bad_shift == 0, "каждая клетка (и кристалл) поднялась ровно на ряд, новый ряд — снизу (сбоев %d)" % bad_shift)
 	check(bad_gems == 0, "кристаллов = было + в новом ряду (сбоев %d)" % bad_gems)
 	check(bad_lose == 0, "верхний ряд занят — забег окончен, поле не тронуто (сбоев %d)" % bad_lose)
+
+
+# ---------- «Растущий камень» на уровнях ----------
+
+func _test_level_rise_sweep() -> void:
+	print("— «Растущий камень» (Rise.rise): всё вверх, кристаллы целы, пришедшие — в счётчике (300 полей)")
+	var bad_shift := 0
+	var bad_gems := 0
+	var bad_lose := 0
+	for s in 300:
+		_fresh()
+		g.level_override = {"rise": 3 + s % 5}
+		g.start_level(24 + s % 3)
+		var r := RandomNumberGenerator.new()
+		r.seed = 9700 + s
+		var top_free := s % 5 != 0
+		_random_board(r, top_free)
+		g.rise_n = r.randi_range(0, 30)
+		g.crystals_left = gems(g.board)
+		g.state = g.State.PLAYING
+		var before: Array = Array(g.board).duplicate()
+		var row := Rise.next_row(g)
+		var lost := Rise.rise(g)
+		if not top_free:
+			if not lost or Array(g.board) != before:
+				bad_lose += 1
+			continue
+		if lost or not _shifted(before, 1):
+			bad_shift += 1
+		if gems(g.board) != gems(before) + gems(row) or gems(g.board) != g.crystals_left:
+			bad_gems += 1
+	check(bad_shift == 0, "каждая клетка (и кристалл) поднялась ровно на ряд (сбоев %d)" % bad_shift)
+	check(bad_gems == 0, "кристаллов = было + в новом ряду = счётчику (сбоев %d)" % bad_gems)
+	check(bad_lose == 0, "верхний ряд занят — уровень проигран, поле не тронуто (сбоев %d)" % bad_lose)
 
 
 # ---------- «Толчок» стража ----------
@@ -379,6 +417,13 @@ func _test_levels_play() -> void:
 	for n in range(10, 201, 10):
 		if not lv.has(n):
 			lv.append(n)
+	var rise_lv: Array = []
+	for n in range(1, 201):  # 0.23: все уровни с «Растущим камнем»
+		if int(Levels.params(n).get("rise", 0)) > 0:
+			rise_lv.append(n)
+			if not lv.has(n):
+				lv.append(n)
+	var rises := 0
 	var first_bad := ""
 	for idx in lv.size() + 6:
 		for s in 2:
@@ -408,12 +453,14 @@ func _test_levels_play() -> void:
 						bad_win += 1
 			if not g.guard.is_empty():
 				strikes += int(g.guard.hits)
+			rises += int(g.rise_n)
 	if first_bad != "":
 		printerr("    первый сбой: ", first_bad)
 	print("    партий %d, побед по кристаллам %d, ударов стража %d" % [plays, wins_ok, strikes])
 	check(bad == 0, "кристалл уходит с поля только с зачётом в счётчик (сбоев %d)" % bad)
 	check(bad_win == 0 and wins_ok > 0, "победа по кристаллам — только когда на поле их не осталось (побед %d, сбоев %d)" % [wins_ok, bad_win])
 	check(strikes > 0, "в партиях были удары стража (их ряды тоже проверены)")
+	check(rise_lv.size() > 0 and rises > rise_lv.size(), "в партиях поднимались ряды «Растущего камня» (%d раз на %d уровнях)" % [rises, rise_lv.size()])
 	check(leak == 0, "в уровнях нет подъёма рядов «Бесконечных глубин» (сбоев %d)" % leak)
 
 
