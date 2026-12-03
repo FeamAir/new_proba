@@ -178,7 +178,7 @@ func _test_texts() -> void:
 			check(not Chapters.gem_name(gh).begins_with("gem_"), "%s: название самоцвета %d — %s" % [l, gh, Chapters.gem_name(gh)])
 		check(names.size() == 10, "%s: 10 разных названий самоцветов" % l)
 		check(Chapters.chapter_name(1) == ("Кристальная пещера" if l == "ru" else "Crystal Cave"), "%s: глава 1 — %s" % [l, Chapters.chapter_name(1)])
-		check(Chapters.chapter_name(2) == I18n.t("chapter_n") % 2 and Chapters.hall_title(13).find("3") >= 0 and Chapters.gem_name(13).find("3") >= 0, "%s: у главы 2 пока общие названия: %s, %s" % [l, Chapters.hall_title(13), Chapters.gem_name(13)])
+		check(Chapters.chapter_name(2) == ("Заросшие копи" if l == "ru" else "Overgrown Mines") and Chapters.hall_title(13) == ("Ледяная галерея" if l == "ru" else "Ice Gallery") and Chapters.gem_name(13).find("3") >= 0, "%s: у главы 2 свои названия: %s, %s" % [l, Chapters.hall_title(13), Chapters.gem_name(13)])
 		check(Chapters.hall_title(1) == I18n.t("hall_0") and Chapters.crown_name(1).find("1") >= 0, "%s: залы главы 1 — прежние названия" % l)
 	I18n.set_lang("ru")
 	check(I18n.missing_keys().is_empty(), "все ключи переведены")
