@@ -1,0 +1,1 @@
+New: every hero has a special skill (the bar fills from lines and cascades), a "so close" screen, the mole walks to its burrow, chests with boosters for the next level, and Hoot's Lantern for win streaks.
