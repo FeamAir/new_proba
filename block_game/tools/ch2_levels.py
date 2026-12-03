@@ -39,7 +39,7 @@ SPEC = [
     ("n", "crystals", {"chain": 3, "chain_s": 1, "bomb": 1}),
     ("n", "pet", {"chain_s": 2, "bomb": 1}),
     ("n", "crystals", {"chain": 4, "hang": 2, "chest": 1}),
-    ("f", "crystals", {"chain": 5, "chain_s": 2, "hang": 2, "bomb": 1}),
+    ("f", "crystals", {"chain": 5, "chain_s": 2, "bomb": 1}),
     # Зал 12 (111–120): цепи + островки, колодцы
     ("o", "crystals", {"chain": 3, "isl": 1}),
     ("n", "chest", {"chain_s": 3, "bomb": 1}),
@@ -83,7 +83,7 @@ SPEC = [
     ("n", "crystals", {"vine": 2, "vine_every": 2, "ice_gem": 2}),
     ("n", "chest", {"vine": 2, "vine_every": 3, "bomb": 1}),
     ("n", "crystals", {"vine": 3, "vine_every": 3, "well": 3}),
-    ("f", "crystals", {"vine": 3, "vine_every": 2, "chain": 3, "bomb": 1}),
+    ("f", "crystals", {"vine": 3, "vine_every": 2, "chain": 3}),
     # Зал 16 (151–160): быстрая лоза + всё
     ("o", "crystals", {"vine": 2, "vine_every": 2, "isl": 1}),
     ("n", "pet", {"vine": 2, "vine_every": 3, "chain_s": 2}),
@@ -105,7 +105,7 @@ SPEC = [
     ("n", "fireflies", {"ff": 4, "ff_every": 3, "bomb": 1}),
     ("n", "chest", {"ff": 2, "ff_every": 3}),
     ("n", "crystals", {"ff": 3, "ff_every": 3, "chain": 3, "chest": 1}),
-    ("f", "fireflies", {"ff": 5, "ff_every": 3, "ice": 2, "hang": 2}),
+    ("f", "fireflies", {"ff": 5, "ff_every": 2, "ice": 3}),
     # Зал 18 (171–180): светлячки летают + всё
     ("o", "crystals", {"ff": 2, "ff_every": 3, "ice_gem": 3}),
     ("n", "fireflies", {"ff": 4, "ff_every": 3, "chain_s": 2}),
@@ -138,7 +138,7 @@ SPEC = [
     ("n", "fireflies", {"ff": 6, "ff_every": 2, "chain_s": 2, "vine": 2, "vine_every": 3}),
     ("n", "pet", {"ice": 3, "vine": 2, "vine_every": 3, "bomb": 1}),
     ("n", "chest", {"chain_s": 3, "ice": 3, "ff": 2, "ff_every": 3}),
-    ("f", "crystals", {"chain": 4, "ice_gem": 4, "vine": 2, "vine_every": 2, "ff": 2, "ff_every": 3, "hang": 2, "bomb": 1}),
+    ("f", "crystals", {"chain": 4, "ice_gem": 4, "vine": 2, "vine_every": 2, "ff": 2, "ff_every": 3, "bomb": 1}),
 ]
 assert len(SPEC) == 100
 
