@@ -15,6 +15,7 @@ const SpecialsDraw := preload("res://scripts/specials_draw.gd")
 const ObstaclesDraw := preload("res://scripts/obstacles_draw.gd")
 const StarGoal := preload("res://scripts/star_goal.gd")
 const Chapters := preload("res://scripts/chapters.gd")
+const RiseUI := preload("res://scripts/rise_ui.gd")  # 0.23: значок «Растущего камня»
 
 const PANEL := Color("#21143F")
 
@@ -129,6 +130,11 @@ func goal_text(p: Dictionary) -> String:
 	return I18n.t("goal_" + gl + "_start")
 
 
+## 0.23: строка «Камень растёт снизу!» для уровня с подъёмом ("" — подъёма нет).
+func rise_text(p: Dictionary) -> String:
+	return I18n.t("pre_rise") if int(p.get("rise", 0)) > 0 else ""
+
+
 func draw() -> void:
 	rects.clear()
 	var L := layout()
@@ -159,6 +165,13 @@ func draw() -> void:
 		_:
 			c.crystal_icon(ic, 64)
 	c.text(gb.position + Vector2(156, 44), I18n.t("pre_goal"), 22, c.DIM)
+	if rise_text(p) != "":  # 0.23: «Растущий камень» — справа от «Цель», красным, со значком
+		var rt := rise_text(p)
+		var rfs: int = c.fit(rt, 330, 22)
+		var rw: float = c.font.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, rfs).x
+		var rx: float = gb.end.x - 22 - rw
+		RiseUI.icon(c, Vector2(rx - 24, gb.position.y + 36), 13.0)
+		c.text(Vector2(rx, gb.position.y + 44), rt, rfs, RiseUI.RED)
 	var gt := goal_text(p)
 	c.draw_multiline_string(c.font, gb.position + Vector2(156, 82), gt, HORIZONTAL_ALIGNMENT_LEFT, 420, c.fit(gt, 820, 30), 2, c.TEXT)
 	var lim := StarGoal.limit(int(p.get("par", 10)), 3)

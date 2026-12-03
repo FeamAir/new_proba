@@ -6,6 +6,7 @@ extends RefCounted
 const Endless := preload("res://scripts/endless.gd")
 const I18n := preload("res://scripts/i18n.gd")
 const ObstaclesDraw := preload("res://scripts/obstacles_draw.gd")
+const RiseUI := preload("res://scripts/rise_ui.gd")
 
 const DEEP := Color("#3FD0FF")
 const WARM := Color("#FFD27A")
@@ -80,6 +81,18 @@ static func medal(g, c: Vector2, r: float, i: int, on: bool) -> void:
 
 # ---------- Уровень ----------
 
+## 0.23: шапка забега — название режима «Бесконечные глубины» (вместо названия игры), чтобы режим было не спутать.
+## Слева от кнопки «Совиное время» (owl.rect); размер шрифта ужимается по ширине.
+static func draw_header(g) -> void:
+	var txt := I18n.t("end_header")
+	var left := 24.0
+	var right: float = g.owl.rect.position.x - 14.0
+	depth_icon(g, Vector2(left + 24, 84), 20.0)
+	var x := left + 58.0
+	var fs: int = g.screens.fit_size(txt, right - x, 44) if g.screens else 36
+	g.draw_string(g.font, Vector2(x + 2, 100 + 3), txt, HORIZONTAL_ALIGNMENT_LEFT, right - x, fs, Color(0, 0, 0, 0.35))
+	g.draw_string(g.font, Vector2(x, 100), txt, HORIZONTAL_ALIGNMENT_LEFT, right - x, fs, DEEP)
+
 ## Панель вместо счётчика кристаллов: глубина, ярус, через сколько фигур подъём.
 static func draw_panel(g, y: float, pw: float, lab: int) -> void:
 	var st: Dictionary = g.deep
@@ -104,15 +117,8 @@ static func draw_panel(g, y: float, pw: float, lab: int) -> void:
 ## Поверх поля: предупреждение о подъёме (последняя фигура до подъёма) и окно выбора закона яруса.
 static func draw(g) -> void:
 	var st: Dictionary = g.deep
-	var bp: Vector2 = g.board_pos
-	var bw: float = g.COLS * g.CELL
-	var by: float = bp.y + g.ROWS * g.CELL
 	if int(st.get("left", 9)) <= 1 and g.state == g.State.PLAYING and not Endless.holds(g):
-		var a := 0.45 + 0.35 * sin(g.t_total * 8.0)
-		g.draw_rect(Rect2(bp.x, by - 8, bw, 8), Color(1, 0.42, 0.54, a))
-		for i in 4:
-			var c := Vector2(bp.x + bw * (i + 0.5) / 4.0, by - 22)
-			g.draw_colored_polygon(PackedVector2Array([c + Vector2(-12, 8), c + Vector2(12, 8), c + Vector2(0, -6)]), Color(1, 0.42, 0.54, a))
+		RiseUI.warn_bar(g)  # 0.23: та же полоска — и на уровнях с «Растущим камнем»
 	if Endless.holds(g):
 		_draw_pick(g)
 

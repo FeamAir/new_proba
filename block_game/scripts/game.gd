@@ -250,6 +250,14 @@ const Guardian := preload("res://scripts/guardian.gd")
 const GuardianDraw := preload("res://scripts/guardian_draw.gd")
 var guard := {}                 # состояние боя (Guardian.new_state), {} — не бой
 var guard_fx = GuardianDraw.new()  # анимации стража (объект — не в снимке отмены)
+# --- 0.23: «Растущий камень» — ряд камня снизу каждые rise_every фигур (scripts/rise.gd, рисунок — rise_ui.gd) ---
+const Rise := preload("res://scripts/rise.gd")
+const RiseUI := preload("res://scripts/rise_ui.gd")
+var rise_every := 0             # раз в сколько фигур поднимается ряд (0 — подъёма нет; поле "rise" строки уровня)
+var rise_left := 0              # фигур до подъёма
+var rise_n := 0                 # рядов уже поднялось
+var rise_seed := 0              # зерно рядов (зерно уровня)
+var rise_fx = RiseUI.new()      # анимации: огонёк кристалла к счётчику (объект — не в снимке отмены)
 
 var fall_timer := 0.0
 var lock_timer := 0.0
@@ -453,6 +461,7 @@ func start_level(n: int, row := {}) -> void:
 	if (goal == Specials.GOAL_PET and sp.pet < 0) or (goal == Specials.GOAL_CHEST and sp.chest < 0) or (goal == Specials.GOAL_FF and obp.ff <= 0):
 		goal = Specials.GOAL_CRYSTALS  # не поместилось — обычная цель (тест следит, чтобы такого не было)
 	Guardian.start(self, p)  # 0.23: цель "guardian" и состояние боя (или guard = {})
+	Rise.start(self, p)  # 0.23: «Растущий камень» (после выбора цели: не в бою со стражем)
 	ff_got = 0
 	ff_timer = 0
 	vine_timer = 0
@@ -1053,6 +1062,8 @@ func _after_chain() -> void:
 		obstacles_turn()  # 0.22: лоза растёт, светлячки перелетают
 		if Endless.is_on(self) and Endless.after_piece(self):
 			return  # 0.22: подъём ряда в «Бесконечных глубинах» — поле переполнено
+		if Rise.after_piece(self):
+			return  # 0.23: «Растущий камень» — ряд поднялся, а верхний ряд был занят
 		if goal == Guardian.GOAL and Guardian.after_piece(self):
 			return  # 0.23: удар стража (вал поднялся до верха)
 	ChestBoost.after_piece(self)  # 0.21: таймер бонусного тайника
@@ -1411,6 +1422,7 @@ func _process(delta: float) -> void:
 	obst_fx.update(delta)  # 0.22
 	guard_fx.update(delta)  # 0.23
 	lift = maxf(0.0, lift - delta * 5.0)
+	rise_fx.update(delta)
 	var k: float = juice.time_k() if state in [State.PLAYING, State.CLEARING, State.SETTLE] else 1.0
 	step(delta * k)  # 0.18: на ×3+ — короткое замедление
 	_update_effects(delta * k)
@@ -1820,6 +1832,7 @@ func _draw() -> void:
 		ObstaclesDraw.draw_tip(self)  # 0.22: подсказка о препятствии на первых фигурах
 		if Endless.is_on(self):
 			EndlessUI.draw(self)  # 0.22: подъём ряда, выбор закона яруса
+		rise_fx.draw(self)  # 0.23: «Растущий камень» — полоска, отсчёт, плашка, кристалл к счётчику
 	_draw_overlay()
 	if daily_ui:
 		daily_ui.draw_top()  # 0.23: «Находка!» поверх окна победы
@@ -1863,6 +1876,8 @@ func _draw_title(at: Vector2, size: int, wave: float) -> void:
 func _draw_header() -> void:
 	if goal == Guardian.GOAL and not guard.is_empty():
 		GuardianDraw.draw_header(self)  # 0.23: вместо названия игры — страж, здоровье, следующий удар
+	elif mode == Endless.MODE:
+		EndlessUI.draw_header(self)  # 0.23: в забеге — название режима вместо названия игры
 	else:
 		_draw_title(Vector2(-1, 100), 52, 0.0)
 	_rbox(pause_rect, BTN, 18)
@@ -2050,7 +2065,9 @@ func _draw_panel() -> void:
 		_draw_block(Vector2(panel_x - 6 + 28, y + 38) - Vector2(cs, cs) / 2.0 - Vector2(0, 10 * jb), cs, CRYSTAL)
 		var got := maxi(0, crystals_total - crystals_left - juice.in_flight())
 		var cbase := ceili(access.fs(38) * 1.2)  # 0.19: «подпрыгивание» — масштабом, не размером шрифта
-		draw_text_k(Vector2(panel_x + 52, y + 52 - 8 * jb), "%d/%d" % [got, crystals_total], cbase, access.fs(38) * (1.0 + 0.2 * jb) / cbase, CRYSTAL_COL, false, draw_off)
+		var shown_total := maxi(got, crystals_total - rise_fx.in_flight())  # 0.23: кристалл из поднявшегося ряда — по прилёту
+		draw_text_k(Vector2(panel_x + 52, y + 52 - 8 * jb), "%d/%d" % [got, shown_total], cbase, access.fs(38) * (1.0 + 0.2 * jb) / cbase, CRYSTAL_COL, false, draw_off)
+		rise_fx.draw_counter(self)
 		if chest_total > 0:  # 0.18: бонусный тайник — значок справа от счётчика
 			SpecialsDraw.chest_icon(self, Vector2(panel_x + pw - 14, y + 36), 32, chest_open)
 	else:

@@ -74,6 +74,9 @@ extends SceneTree
 ## как игра (Specials.resolve → "dmg": ряды × звено, взрывы, кристаллы и светлячки), ценит его W_DMG за единицу и W_BREAK,
 ## если ход сбивает подготовленный удар (набранный за подготовку урон доходит до need). Удары делает игра после фигуры;
 ## цель удара робот не учитывает (как невнимательный игрок). Строка «страж» в итоге — ударов и сбитых ударов за партию.
+## 0.23: «Растущий камень» (scripts/rise.gd, поле "rise" строки уровня): подъём делает игра после фигуры; робот держит
+## безопасную высоту на ряд ниже (на два, когда до подъёма Rise.WARN фигуры) и перед самым подъёмом не оставляет
+## блоков в верхнем ряду (иначе поражение). Подбор: --set=rise:N.
 ## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после (при одновременных
 ## прогонах и при прерывании — проверьте сохранение сами: победа робота записывает save.cfg).
 
@@ -86,6 +89,7 @@ const PetWalk := preload("res://scripts/pet_walk.gd")  # 0.21: шаг кротё
 const Obstacles := preload("res://scripts/obstacles.gd")  # 0.22: цепи, лёд, лоза, светлячки
 const Endless := preload("res://scripts/endless.gd")  # 0.22: «Бесконечные глубины»
 const Guardian := preload("res://scripts/guardian.gd")  # 0.23: «Страж зала»
+const Rise := preload("res://scripts/rise.gd")  # 0.23: «Растущий камень»
 # Номера фигур в расчётах робота — заведомо больше игровых, чтобы не совпасть.
 const SIM_ID := 1000000
 
@@ -130,6 +134,8 @@ var placed_n := 0
 var set_fields := {}
 var mismatches := 0
 var pick := -1        # 0.22: --pick=N — какой закон яруса выбирать в забеге (-1 — случайно)
+var rise_pad := 0     # 0.23: «Растущий камень» — на сколько рядов ниже держать безопасную высоту
+var rise_now := false # 0.23: после этой фигуры поднимется ряд — блок в верхнем ряду = поражение
 
 
 func _initialize() -> void:
@@ -550,7 +556,7 @@ func _features(b: PackedInt32Array) -> float:
 			elif seen:
 				holes += 1
 		agg += h
-		top_pen += maxi(0, h - SAFE_H)
+		top_pen += maxi(0, h - (SAFE_H - rise_pad))
 		if prev_h >= 0:
 			bump += absi(h - prev_h)
 		prev_h = h
@@ -577,6 +583,10 @@ func _features(b: PackedInt32Array) -> float:
 func _score(p: Dictionary) -> float:
 	if p.top_out:
 		return -1e9
+	if rise_now and not _wins(p):  # 0.23: ряд поднимется — занятый верхний ряд проиграет уровень
+		for x in COLS:
+			if p.board[x] != EMPTY:
+				return -1e9 + 1.0
 	return seek * _gain(p) + W_LINE * p.lines + _features(p.board) + (W_VINE_CUT if p.get("vine_cut", false) else 0.0)
 
 
@@ -619,6 +629,10 @@ func _wins(p: Dictionary) -> bool:
 
 
 func _choose() -> Dictionary:
+	# 0.23: «Растущий камень» — робот знает про подъём: держит стопку ниже и не оставляет блоков наверху перед подъёмом
+	var ron := Rise.on(G)
+	rise_now = ron and int(G.rise_left) <= 1
+	rise_pad = (1 + (1 if int(G.rise_left) <= Rise.WARN else 0)) if ron else 0
 	var b := PackedInt32Array(G.board)
 	var ids := PackedInt32Array(G.piece_ids)
 	var cands := _placements(b, ids, G.piece_type, G.piece_pos.y, SIM_ID)

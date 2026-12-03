@@ -1697,6 +1697,10 @@ const STR_022_DEPTHS := {
 		"end_to_medal_1": "%d m more for silver",
 		"end_to_medal_2": "%d m more for gold",
 		"end_all_medals": "All three medals!",
+		"end_header": "Endless Depths",
+		"rise_tip": "The stone rises from below!",
+		"rise_gem": "New crystal! +1",
+		"pre_rise": "The stone rises from below!",
 	},
 	"ru": {
 		"goal_fireflies_start": "Поймай светлячков!",
@@ -1738,6 +1742,10 @@ const STR_022_DEPTHS := {
 		"end_to_medal_1": "До серебра ещё %d м",
 		"end_to_medal_2": "До золота ещё %d м",
 		"end_all_medals": "Все три медали!",
+		"end_header": "Бесконечные глубины",
+		"rise_tip": "Камень растёт снизу!",
+		"rise_gem": "Новый кристалл! +1",
+		"pre_rise": "Камень растёт снизу!",
 	},
 }
 

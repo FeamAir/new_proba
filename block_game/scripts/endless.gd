@@ -21,6 +21,7 @@ extends RefCounted
 
 const Obstacles := preload("res://scripts/obstacles.gd")
 const I18n := preload("res://scripts/i18n.gd")
+const Rise := preload("res://scripts/rise.gd")  # 0.23: общий подъём ряда (push_up)
 
 const MODE := "endless"
 const GOAL := "endless"
@@ -127,6 +128,10 @@ static func start(g, seed_v := -1) -> void:
 	g.piece_ids.resize(n)
 	g.piece_ids.fill(0)
 	g.deep = new_state(seed_v if seed_v >= 0 else randi() % 1000000)
+	g.rise_every = 0  # 0.23: «Растущий камень» уровня в забег не переходит (у забега свой подъём)
+	g.rise_left = 0
+	g.rise_n = 0
+	g.rise_fx.reset()
 	g.deep.best_before = int(g.endless_best)
 	for k in START_ROWS:
 		var row := make_row(g.deep, k - START_ROWS, g.COLS)
@@ -219,21 +224,9 @@ static func after_piece(g) -> bool:
 static func rise(g) -> bool:
 	var st: Dictionary = g.deep
 	var cols: int = g.COLS
-	var rows: int = g.ROWS
-	for x in cols:
-		if g.board[x] != g.EMPTY:
-			g._lose()
-			return true
-	for i in range(0, (rows - 1) * cols):
-		g.board[i] = g.board[i + cols]
-		g.piece_ids[i] = g.piece_ids[i + cols]
-	var row := make_row(st, int(st.rows), cols)
-	for x in cols:
-		g.board[(rows - 1) * cols + x] = row[x]
-		g.piece_ids[(rows - 1) * cols + x] = 0
-	g.fall_dist.fill(0)
+	if Rise.push_up(g, make_row(st, int(st.rows), cols)):  # 0.23: общий подъём (scripts/rise.gd)
+		return true
 	st.rows = int(st.rows) + 1
-	g.lift = 1.0
 	g.play("land", 0.6, -2.0)
 	g.shake = maxf(g.shake, 3.0)
 	var t := depth(st) / TIER_M
