@@ -257,6 +257,7 @@ var rise_every := 0             # раз в сколько фигур подни
 var rise_left := 0              # фигур до подъёма
 var rise_n := 0                 # рядов уже поднялось
 var rise_seed := 0              # зерно рядов (зерно уровня)
+var rise_gem := true            # ряды с кристаллом (по Rise.gem_row) включены
 var rise_fx = RiseUI.new()      # анимации: огонёк кристалла к счётчику (объект — не в снимке отмены)
 
 var fall_timer := 0.0

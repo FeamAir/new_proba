@@ -76,7 +76,8 @@ extends SceneTree
 ## цель удара робот не учитывает (как невнимательный игрок). Строка «страж» в итоге — ударов и сбитых ударов за партию.
 ## 0.23: «Растущий камень» (scripts/rise.gd, поле "rise" строки уровня): подъём делает игра после фигуры; робот держит
 ## безопасную высоту на ряд ниже (на два, когда до подъёма Rise.WARN фигуры) и перед самым подъёмом не оставляет
-## блоков в верхнем ряду (иначе поражение). Подбор: --set=rise:N.
+## блоков в верхнем ряду (иначе поражение). Подбор: --set=rise:N (rise_gem:0 — ряды без кристаллов); --rpad=a,b — на сколько
+## рядов ниже держать безопасную высоту всегда и перед подъёмом (по умолчанию 1,1; на победы почти не влияет).
 ## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после (при одновременных
 ## прогонах и при прерывании — проверьте сохранение сами: победа робота записывает save.cfg).
 
@@ -136,6 +137,7 @@ var mismatches := 0
 var pick := -1        # 0.22: --pick=N — какой закон яруса выбирать в забеге (-1 — случайно)
 var rise_pad := 0     # 0.23: «Растущий камень» — на сколько рядов ниже держать безопасную высоту
 var rise_now := false # 0.23: после этой фигуры поднимется ряд — блок в верхнем ряду = поражение
+var rpad := [1, 1]    # 0.23: --rpad=a,b — безопасная высота ниже на a рядов всегда и ещё на b перед подъёмом
 
 
 func _initialize() -> void:
@@ -160,6 +162,8 @@ func _initialize() -> void:
 	rush = (args.rush == "1") if args.rush != "" else err > 0.0
 	hurry = float(args.hurry)
 	trace = args.get("trace", "0") == "1"
+	if args.has("rpad"):
+		rpad = Array(String(args.rpad).split(",")).map(func(v): return int(v))
 	for kv in String(args.set).split(",", false):
 		var pr: PackedStringArray = kv.split(":")
 		var val = (float(pr[1]) if pr[1].contains(".") else int(pr[1])) if pr[1].is_valid_float() else pr[1]  # 0.18: и строки (goal:pet)
@@ -632,7 +636,7 @@ func _choose() -> Dictionary:
 	# 0.23: «Растущий камень» — робот знает про подъём: держит стопку ниже и не оставляет блоков наверху перед подъёмом
 	var ron := Rise.on(G)
 	rise_now = ron and int(G.rise_left) <= 1
-	rise_pad = (1 + (1 if int(G.rise_left) <= Rise.WARN else 0)) if ron else 0
+	rise_pad = (int(rpad[0]) + (int(rpad[1]) if int(G.rise_left) <= Rise.WARN else 0)) if ron else 0
 	var b := PackedInt32Array(G.board)
 	var ids := PackedInt32Array(G.piece_ids)
 	var cands := _placements(b, ids, G.piece_type, G.piece_pos.y, SIM_ID)

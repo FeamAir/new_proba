@@ -24,7 +24,7 @@ const LAST := 200
 ## Поля строки уровня, которые понимают levels.gd / specials.gd / obstacles.gd / pet_walk.gd
 const KNOWN := ["rows", "h2", "c", "deep", "hang", "h3", "well", "isl", "ic", "bomb", "chest", "boost", "goal",
 	"side", "door", "perch", "moves", "par", "seed", "rest", "shaft",
-	"chain", "chain_s", "ice", "ice_gem", "vine", "vine_every", "ff", "ff_every", "ff_need", "put"]
+	"chain", "chain_s", "ice", "ice_gem", "vine", "vine_every", "ff", "ff_every", "ff_need", "put", "rise"]
 ## Вид препятствия -> поля строки
 const KINDS := {"chain": ["chain", "chain_s"], "ice": ["ice", "ice_gem"], "vine": ["vine"], "ff": ["ff"]}
 ## С какого зала главы (0..9) препятствие может встречаться

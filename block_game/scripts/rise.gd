@@ -39,6 +39,7 @@ static func start(g, p: Dictionary) -> void:
 	g.rise_left = g.rise_every
 	g.rise_n = 0
 	g.rise_seed = int(p.get("seed", 0))
+	g.rise_gem = int(p.get("rise_gem", 1)) != 0  # "rise_gem": 0 — ряды без кристаллов (для подбора роботом)
 	if not on(g):
 		g.rise_every = 0
 		g.rise_left = 0
@@ -74,7 +75,7 @@ static func make_row(seed_v: int, k: int, cols: int, with_gem: bool) -> Array:
 
 ## Ряд, который поднимется следующим на уровне g.
 static func next_row(g) -> Array:
-	return make_row(int(g.rise_seed), int(g.rise_n), g.COLS, str(g.goal) == "crystals" and gem_row(int(g.rise_n)))
+	return make_row(int(g.rise_seed), int(g.rise_n), g.COLS, bool(g.rise_gem) and str(g.goal) == "crystals" and gem_row(int(g.rise_n)))
 
 
 ## После каждой фигуры и её каскадов (game.gd _after_chain). true — уровень проигран (game.gd _lose уже вызван).

@@ -158,7 +158,7 @@ def base(i, kind):
 
 ORDER = ["rows", "h2", "c", "deep", "hang", "h3", "well", "isl", "ic", "bomb", "chest", "boost", "goal",
          "chain", "chain_s", "ice", "ice_gem", "vine", "vine_every", "ff", "ff_every", "ff_need",
-         "side", "door", "perch", "moves", "par", "seed", "rest"]
+         "side", "door", "perch", "moves", "rise", "par", "seed", "rest"]
 
 
 MAIN = ["chain", "ice_gem", "ff", "vine"]  # «главное» препятствие уровня для ступеней d (первое из есть в строке)
@@ -284,6 +284,7 @@ HEADER = '''extends RefCounted
 ## Зёрна подобраны роботом tools/level_bot.gd в режиме «средний человек» (--tuck=1 --err=0.05 --pace=3):
 ## побед ~85–95%% на обычных уровнях, 65–80%% на финалах залов, отдых — 95%%+. par — по «хорошей игре»
 ## (--tuck=1) и «человеку» вместе, как в levels.gd: фигур, которых хватило в 40%% побед.
+## 0.23: поле rise — «Растущий камень» (scripts/rise.gd, подбор — см. levels.gd).
 
 ## Уровней в главе
 const COUNT := 100
