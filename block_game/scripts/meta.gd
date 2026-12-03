@@ -1223,9 +1223,7 @@ func load_from(cfg: ConfigFile) -> void:
 				names[k] = clean_name(nm[k])
 	# 0.22: даты самоцветов; в сохранении до 0.22 — даты кубков 0.14 (trophy_dates, залы 1–10)
 	gem_dates = {}
-	var td = cfg.get_value("meta", "gem_dates", null)
-	if td == null:
-		td = cfg.get_value("meta", "trophy_dates", {})
+	var td = cfg.get_value("meta", "gem_dates", {}) if cfg.has_section_key("meta", "gem_dates") else cfg.get_value("meta", "trophy_dates", {})
 	if td is Dictionary:
 		for k in td:
 			var n := int(k) if (k is int or (k is String and k.is_valid_int())) else 0
@@ -1233,11 +1231,13 @@ func load_from(cfg: ConfigFile) -> void:
 				gem_dates[n] = td[k]
 	var ts = cfg.get_value("meta", "gem_seen", cfg.get_value("meta", "trophy_seen", 0))
 	gem_seen = clampi(int(ts), 0, GEM_MAX) if (ts is int or ts is float) else 0
-	gems_converted = cfg.get_value("meta", "gems_converted", false) == true
+	var b_gems_converted = cfg.get_value("meta", "gems_converted", false)
+	gems_converted = b_gems_converted is bool and b_gems_converted
 	veteran_levels = _int_or(cfg.get_value("meta", "veteran_levels", 0), 0, 1000000)
 	veteran_stars = _int_or(cfg.get_value("meta", "veteran_stars", 0), 0, 3000000)
 	veteran_gift = _int_or(cfg.get_value("meta", "veteran_gift", 0), 0, 100000)
-	notice_veteran = cfg.get_value("meta", "notice_veteran", false) == true
+	var b_notice_veteran = cfg.get_value("meta", "notice_veteran", false)
+	notice_veteran = b_notice_veteran is bool and b_notice_veteran
 	# 0.21: «Фонарь Уха» и бустер на следующий уровень; в старом сохранении их нет
 	var ln = cfg.get_value("meta", "lantern", 0)
 	lantern = clampi(int(ln), 0, 3) if (ln is int or ln is float) else 0
