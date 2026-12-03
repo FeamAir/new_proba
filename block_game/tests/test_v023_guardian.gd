@@ -229,9 +229,9 @@ func _test_levels() -> void:
 	var ok := true
 	for n in lv:
 		var t: Array = Guardian.tune(n)
-		if t.size() != 4 or t[0] < 8 or t[1] <= Guardian.WARN or t[2] < 1 or t[3] < 3:
+		if t.size() != 5 or t[0] < 8 or t[1] <= Guardian.WARN or t[2] < 1 or t[3] < 3 or t[4] < 1 or t[4] > 3:
 			ok = false
-	check(ok and Guardian.TUNE.size() == 20, "у каждого боя: здоровье, удар раз в N > WARN фигур, «сбить», par")
+	check(ok and Guardian.TUNE.size() == 20, "у каждого боя: здоровье, удар раз в N > WARN фигур, «сбить», par, сила 1–3")
 	var h1 := 0
 	var h2 := 0
 	for n in lv:
@@ -468,7 +468,7 @@ func _test_frost_and_sprouts() -> void:
 	g.board[idx(5, 9)] = CR
 	for k in 3:
 		Guardian.after_piece(g)
-	check(g.guard.kind == "sprouts" and g.guard.tgt.size() == 2, "первый удар Лозняка — «Побеги» в две колонки")
+	check(g.guard.kind == "sprouts" and g.guard.tgt.size() == Guardian.DROP_N, "первый удар Лозняка — «Побеги» в %d колонки" % Guardian.DROP_N)
 	var cells: Array = []
 	for x in g.guard.tgt:
 		cells.append(Guardian.drop_cell(g.board, int(x), C, R))
@@ -665,7 +665,7 @@ func _test_drawing() -> void:
 			g.queue_redraw()
 			await process_frame
 		Guardian.hit(g, 99)
-		for k in 8:
+		for k in 12:
 			g.guard_fx.update(0.2)
 			g.queue_redraw()
 			await process_frame

@@ -14,7 +14,7 @@ const Obstacles := preload("res://scripts/obstacles.gd")
 const ObstaclesDraw := preload("res://scripts/obstacles_draw.gd")
 const I18n := preload("res://scripts/i18n.gd")
 
-const DEFEAT_TIME := 1.4    # анимация поражения стража (окно победы — после неё)
+const DEFEAT_TIME := 1.8    # анимация поражения стража (окно победы — после неё)
 const HP_COL := Color("#FF4D6D")
 const WARN_COL := Color("#FF8A3D")
 const BREAK_COL := Color("#7FFFD4")
@@ -280,12 +280,12 @@ static func draw_creature(g, id: String, c: Vector2, s: float, fx = null, st: Di
 	if dead >= 0.0:
 		mood.dizzy = true
 		rot = sin(tt * 8.0) * 0.18
-		var k2 := clampf((dead - 0.8) / 0.6, 0.0, 1.0)
+		var k2 := clampf((dead - 1.1) / 0.7, 0.0, 1.0)
 		scale = s * (1.0 - 0.85 * k2)
 		alpha = 1.0 - k2
 		off.y += 30.0 * k2
-		if dead > 0.8:  # облачко искорок
-			var pk := clampf((dead - 0.8) / 0.6, 0.0, 1.0)
+		if dead > 1.1:  # облачко искорок
+			var pk := clampf((dead - 1.1) / 0.7, 0.0, 1.0)
 			for k in 10:
 				var a := TAU * k / 10.0 + dead
 				g.draw_circle(c + Vector2(cos(a), sin(a)) * (30.0 + 90.0 * pk) * s, (7.0 - 5.0 * pk) * s, Color(g.GEMS[k % g.GEMS.size()], 1.0 - pk), true, -1.0, true)
@@ -506,7 +506,7 @@ static func draw_board(g) -> void:
 			"rocks", "sprouts":
 				var land: Array = Guardian.drop_cells(g.board, st.tgt, int(st.get("pow", 1)), g.COLS, g.ROWS)
 				for x in st.tgt:
-					var top_y := g.ROWS
+					var top_y: int = g.ROWS
 					for i in land:
 						if int(i) % g.COLS == int(x):
 							top_y = mini(top_y, int(i) / g.COLS)
@@ -540,6 +540,20 @@ static func draw_board(g) -> void:
 		var a: float = 1.0 - f.t / 0.5
 		g._rbox(Rect2(bp + Vector2(i % g.COLS, i / g.COLS) * cs, Vector2(cs, cs)).grow(2.0 + 6.0 * f.t), Color(1, 1, 1, 0.6 * a), 12)
 	_draw_tip(g)
+	if fx.dead_t >= 0.0 and fx.dead_t < DEFEAT_TIME + 0.4:  # «Страж побеждён!» над полем
+		var k: float = clampf(fx.dead_t / 0.25, 0.0, 1.0)
+		var a: float = clampf((DEFEAT_TIME + 0.4 - fx.dead_t) / 0.3, 0.0, 1.0)
+		var r := Rect2(bp.x + 20, bp.y + 4.2 * cs, g.COLS * cs - 40, 1.6 * cs)
+		var c := r.get_center()
+		r = Rect2(c - r.size * (0.4 + 0.6 * k) / 2.0, r.size * (0.4 + 0.6 * k))
+		g._rbox(r.grow(4), Color(g.ACCENT, 0.5 * a), 26)
+		g._rbox(r, Color(0.14, 0.07, 0.26, 0.95 * a), 22)
+		for q in 5:
+			var ang: float = fx.t * 2.0 + TAU * q / 5.0
+			_star(g, c + Vector2(cos(ang) * (r.size.x * 0.5 + 6), sin(ang) * (r.size.y * 0.5 + 6)), 11.0, Color(Color("#FFE08A"), a))
+		var txt := I18n.t("guard_defeat")
+		var fs := fit(g, txt, r.size.x - 30, Guardian.POP_BIG)
+		g.draw_string(g.font, Vector2(r.position.x, c.y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, Color(g.ACCENT, a))
 
 
 ## Подсказка о бое на первых фигурах (если на уровне есть подсказка о препятствии — после неё).
