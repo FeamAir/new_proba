@@ -164,7 +164,7 @@ func draw() -> void:
 	var lim := StarGoal.limit(int(p.get("par", 10)), 3)
 	for i in 3:
 		c.star(gb.position + Vector2(170 + i * 30, 136), 13, c.ACCENT)
-	c.text(gb.position + Vector2(218, 145), I18n.t("pre_stars") % [lim, I18n.forms("win_pieces_forms", lim)], 24, c.ACCENT)
+	c.text(gb.position + Vector2(254, 145), I18n.t("pre_stars") % [lim, I18n.forms("win_pieces_forms", lim)], 24, c.ACCENT)
 	# бустеры
 	c.text(Vector2(60, y0 + 352), I18n.t("pre_boosters"), 28, c.TEXT)
 	var cnt := I18n.t("pre_count") % [sel.size(), Boosters.SLOTS]
@@ -193,9 +193,10 @@ func draw() -> void:
 	var pulse := 1.0 + 0.025 * sin(g.t_total * 4.0)
 	var pb := Rect2(pl.get_center() - pl.size * pulse / 2.0, pl.size * pulse)
 	rects.play = pl
-	c.button(pb, I18n.t("play"), true, 54)
+	c.button(pb, "", true, 54)
+	c.ftext(cx, pl.position.y + 72, I18n.t("play"), 56, c.DARK_TEXT, pl.size.x - 40)
 	var sub := I18n.t("pre_with") % sel.size() if sel.size() > 0 else I18n.t("pre_without")
-	c.ftext(cx, pl.end.y - 12, sub, 22, Color("#5A3A10"), pl.size.x - 40)
+	c.ftext(cx, pl.end.y - 14, sub, 24, Color("#5A3A10"), pl.size.x - 40)
 	rects.back = c.button(L.back, I18n.t("pre_back"), false, 30)
 
 

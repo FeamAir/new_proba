@@ -188,10 +188,10 @@ func draw() -> void:
 	# Ух и реплика
 	var ob := Rect2(20, 122, 680, 250)
 	c._rbox(ob, Color(0.07, 0.04, 0.15, 0.92), 30)
-	Rarity.soft_disc(c, Vector2(120, 300), 120, Color(1.0, 0.8, 0.45, 0.18))
+	Rarity.soft_disc(c, Vector2(118, 280), 110, Color(1.0, 0.8, 0.45, 0.18))
 	_stall_back(ob)
-	g.screens.hero.draw_master(c, Vector2(118, 372), 0.52, g.t_total, react, "talk")
-	rects.master = Rect2(30, 200, 170, 170)
+	g.screens.hero.draw_master(c, Vector2(118, 282), 0.7, g.t_total, react, "talk")
+	rects.master = Rect2(30, 170, 170, 200)
 	var br := Rect2(222, 140, 460, 120)
 	c._rbox(br, Color("#F4EEFF"), 22)
 	c.draw_colored_polygon(PackedVector2Array([Vector2(226, 210), Vector2(226, 240), Vector2(196, 236)]), Color("#F4EEFF"))
@@ -304,11 +304,11 @@ func _draw_welcome() -> void:
 	var H: float = g.H
 	var a := clampf(t / 0.3, 0.0, 1.0)
 	c.draw_rect(Rect2(0, 0, c.W, H), Color(0.03, 0.02, 0.07, 0.86 * a))
-	var r := Rect2(50, H * 0.5 - 400, 620, 800)
+	var r := Rect2(50, H * 0.5 - 420, 620, 840)
 	c._rbox(r.grow(4), Color(Color("#FFD36B"), 0.35 * a), 40)
 	c._rbox(r, Color(0.13, 0.08, 0.27, a), 36)
-	Rarity.soft_disc(c, Vector2(c.W / 2.0, r.position.y + 170), 140, Color(1.0, 0.8, 0.45, 0.22 * a))
-	g.screens.hero.draw_master(c, Vector2(c.W / 2.0, r.position.y + 290), 0.6, g.t_total, 0.0 if t < 0.8 else 99.0, "talk")
+	Rarity.soft_disc(c, Vector2(c.W / 2.0, r.position.y + 160), 150, Color(1.0, 0.8, 0.45, 0.22 * a))
+	g.screens.hero.draw_master(c, Vector2(c.W / 2.0, r.position.y + 178), 1.0, g.t_total, 0.0 if t < 0.8 else 99.0, "talk")
 	var title := I18n.t("shop_open_title")
 	c.shadow_text(c.W / 2.0, r.position.y + 350, title, c.fit(title, 560, 44), Color(c.ACCENT, a), 600)
 	var txt := I18n.t("shop_open_text")
@@ -316,13 +316,13 @@ func _draw_welcome() -> void:
 	var n := Boosters.KINDS.size()
 	for i in n:
 		var k: String = Boosters.KINDS[i]
-		var p := Vector2(r.position.x + 70 + i * 120, r.position.y + 560)
+		var p := Vector2(r.position.x + 70 + i * 120, r.position.y + 588)
 		var bob := sin(g.t_total * 3.0 + i) * 4.0
 		c.draw_circle(p, 44, Color(Boosters.COLORS[k], 0.18 * a), true, -1.0, true)
 		SpecialsDraw.boost_icon(c, p + Vector2(0, bob), 80, k, a)
 		c.text(p + Vector2(-40, 66), "+%d" % int(Boosters.PACK.get(k, 0)), 24, Color(Boosters.COLORS[k].lightened(0.3), a), 80, HORIZONTAL_ALIGNMENT_CENTER)
-	rects.go = c.button(Rect2(r.position.x + 40, r.end.y - 160, r.size.x - 80, 86), I18n.t("shop_open_go"), true, 34)
-	rects.ok = c.button(Rect2(r.position.x + 140, r.end.y - 62, r.size.x - 280, 50), I18n.t("shop_open_ok"), false, 24)
+	rects.go = c.button(Rect2(r.position.x + 40, r.end.y - 168, r.size.x - 80, 86), I18n.t("shop_open_go"), true, 34)
+	rects.ok = c.button(Rect2(r.position.x + 140, r.end.y - 70, r.size.x - 280, 56), I18n.t("shop_open_ok"), false, 24)
 
 
 ## Значок лавки для кнопки на главном экране (рисует на узле игры или холсте): навес и бустер на прилавке.

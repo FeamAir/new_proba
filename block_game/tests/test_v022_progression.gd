@@ -401,6 +401,8 @@ func _test_win(gm) -> void:
 	gm.state_time = 2.0
 	gm.trophy_ui.tap_win(Vector2(360, 900))
 	gm.screens.tap_end(Vector2(360, 760))
+	if gm.boost_ui.prelevel.open:
+		gm.boost_ui.prelevel.start()  # 0.23: экран перед уровнем (бустеры из подарка «Лавка Уха открылась!»)
 	check(gm.state == gm.State.PLAYING and gm.level == 101, "«Дальше» после 100-го — уровень 101")
 
 
