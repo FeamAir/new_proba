@@ -228,6 +228,14 @@ var deep := {}                  # состояние забега (Endless.new_s
 var lift := 0.0                 # анимация подъёма ряда (1 → 0)
 var endless_best := 0           # рекорд глубины, м ([endless] в save.cfg)
 var endless_runs := 0
+## 0.23 (часть C): «Уровень дня», «Задания дня» (scripts/daily.gd), «Коллекция находок» (scripts/finds.gd),
+## экраны — scripts/daily_ui.gd и album_ui.gd. mode == Daily.MODE — идёт уровень дня.
+const Daily := preload("res://scripts/daily.gd")
+const DailyUI := preload("res://scripts/daily_ui.gd")
+const Finds := preload("res://scripts/finds.gd")
+var daily = Daily.new()
+var finds = Finds.new()
+var daily_ui
 
 var fall_timer := 0.0
 var lock_timer := 0.0
@@ -268,6 +276,7 @@ var draw_off := Vector2.ZERO  # 0.19: сдвиг тряски, под котор
 
 func _init() -> void:
 	juice = Juice.new(self)  # 0.18: и без _ready (тесты, робот-тестер)
+	finds.g = self  # 0.23: находки начисляют осколки и сохраняют игру
 
 
 func _ready() -> void:
@@ -289,6 +298,7 @@ func _ready() -> void:
 	notice_ui = NoticeUI.new(self)
 	trophy_ui = TrophyUI.new(self)
 	chapter_ui = ChapterUI.new(self)
+	daily_ui = DailyUI.new(self)  # 0.23: «День» и «Находки»
 	decor_ui = DecorateUI.new(self)
 	access_ui = AccessUI.new(self)
 	privacy = Privacy.new(self)
@@ -367,9 +377,9 @@ func _update_music() -> void:
 
 # ---------- Уровни ----------
 
-func start_level(n: int) -> void:
+func start_level(n: int, row := {}) -> void:
 	level = n
-	mode = ""  # 0.22: уровни (не «Бесконечные глубины»)
+	mode = Daily.MODE if not row.is_empty() else ""  # 0.22: уровни (не «Бесконечные глубины»); 0.23: row — уровень дня
 	deep = {}
 	lift = 0.0
 	board.resize(ROWS * COLS)
@@ -379,7 +389,7 @@ func start_level(n: int) -> void:
 	piece_ids.resize(ROWS * COLS)
 	piece_ids.fill(0)
 	# Параметры уровня берутся из таблицы scripts/levels.gd (кривая сложности).
-	var p: Dictionary = Levels.params(n)
+	var p: Dictionary = row.duplicate() if not row.is_empty() else Levels.params(n)
 	p.merge(level_override, true)
 	var lr := RandomNumberGenerator.new()
 	lr.seed = p.seed
@@ -471,7 +481,10 @@ func start_level(n: int) -> void:
 	popups.clear()
 	rng.seed = randi()
 	next_type = _pick_type(-1)
-	_apply_assist(n, sp.chest % COLS if sp.chest >= 0 else -1)
+	if mode != Daily.MODE:  # 0.23: в уровне дня помощи нет (и попытки не считаются)
+		_apply_assist(n, sp.chest % COLS if sp.chest >= 0 else -1)
+	else:
+		ff_assist = 0
 	# 0.22: светлячки (сколько поймать — с учётом «Помощи кристалла»)
 	ff_total = Obstacles.count(board, Obstacles.FIREFLY)
 	obst_tip = ObstaclesDraw.tip_of(board)
@@ -483,9 +496,10 @@ func start_level(n: int) -> void:
 	chest_total = 4 if chest_left > 0 else 0
 	boom_fx.reset()
 	skill.reset(self)  # 0.21: шкала с нуля — до бонусов фонаря и бустера (они её заряжают)
-	lantern_lit = int(meta.lantern)  # 0.21: бонусы «Фонаря Уха» и бустер из тайника-цели прошлого уровня
+	lantern_lit = int(meta.lantern) if mode != Daily.MODE else 0  # 0.21: бонусы «Фонаря Уха» и бустер из тайника-цели прошлого уровня
 	Lantern.start_bonus(self, lantern_lit, int(p.seed), int(p.rows))
-	ChestBoost.on_level_start(self)
+	if mode != Daily.MODE:  # 0.23: уровень дня бустер следующего уровня не тратит
+		ChestBoost.on_level_start(self)
 	if goal != Specials.GOAL_CRYSTALS:
 		_popup(I18n.t("goal_" + goal + "_start"), board_pos + Vector2(COLS * CELL / 2.0, 5 * CELL), ACCENT, 38)
 	play_hero.reset()
@@ -865,6 +879,7 @@ func _check_lines() -> bool:
 		else:
 			_burst(center, _cell_color(v), 6, 260.0)
 	crystals_left -= freed
+	daily.on_clear(self, n, freed, ob, gone)  # 0.23: задания дня
 	if ob.ff > 0:
 		collect_ff(ob.ff, ff_at)
 	if ob.cracked > 0 or ob.broken > 0:
@@ -1064,11 +1079,21 @@ func start_endless() -> void:
 func restart_current() -> void:
 	if mode == Endless.MODE:
 		start_endless()
+	elif mode == Daily.MODE:
+		start_daily()  # 0.23
 	else:
 		start_level(level)
 
 
+## 0.23: «Уровень дня» с главного экрана (кнопка «День», scripts/daily_ui.gd).
+func start_daily() -> void:
+	daily.start(self)
+
+
 func _win() -> void:
+	if mode == Daily.MODE:
+		daily.win(self)  # 0.23: награда дня и находка, своё окно победы (daily_ui.gd)
+		return
 	has_piece = false
 	last_stars = StarGoal.stars(par, pieces_used)  # 0.19: общая формула (scripts/star_goal.gd)
 	last_reward = Meta.win_reward(not stars.has(level), stars.get(level, 0), last_stars, big_chains, level)
@@ -1099,6 +1124,7 @@ func _win() -> void:
 	state_time = -RESULT_BEAT  # 0.17: сначала герой на панели празднует, потом окно победы
 	play_hero.on_win()
 	hero_says("win")
+	daily.on_level_win(self)  # 0.23: задания дня, редкая находка
 	if screens:
 		screens.poke_hero()
 	play("levelup")
@@ -1112,6 +1138,8 @@ func _lose() -> void:
 	has_piece = false
 	if mode == Endless.MODE:
 		Endless.on_lose(self)  # 0.22: итог забега — рекорд, медали, осколки (фонарь и помощь не трогаются)
+	elif mode == Daily.MODE:
+		pass  # 0.23: уровень дня — помощь и фонарь не трогаются
 	else:
 		assist.on_lose(level)
 		var was: int = meta.lantern
@@ -1222,6 +1250,8 @@ func _load() -> void:
 	tour.load_from(cfg)  # 0.17: [tour]; нет раздела — экскурсия впереди (и у старых игроков)
 	assist.load_from(cfg)
 	Endless.load_from(self, cfg)  # 0.22: рекорд «Бесконечных глубин»
+	daily.load_from(cfg)  # 0.23: [daily] и [finds]; в старом сохранении их нет
+	finds.load_from(cfg)
 	if not cfg.has_section("stats") and total_stars() > 0:
 		assist.gift_given = true  # игрок с прогрессом — не новичок
 	# Подарок игрокам версий до 0.6: осколки за уже пройденное (один раз, пока нет раздела [meta]).
@@ -1276,6 +1306,8 @@ func _save() -> void:
 	tour.save_to(cfg)
 	assist.save_to(cfg)
 	Endless.save_to(self, cfg)
+	daily.save_to(cfg)  # 0.23
+	finds.save_to(cfg)
 	if home3d:
 		home3d.save_to(cfg)
 	cfg.save(SAVE_PATH)
@@ -1353,6 +1385,9 @@ func _process(delta: float) -> void:
 		notice_ui.update(delta)
 	if chapter_ui:
 		chapter_ui.update(delta)
+	daily.poll(self)  # 0.23: задания дня (приём героя, глубина забега)
+	if daily_ui:
+		daily_ui.update(delta)
 	for idx in held.keys():
 		var n: String = held[idx]
 		if n in ["left", "right", "soft"]:
@@ -1373,6 +1408,8 @@ func _notification(what: int) -> void:
 		if chapter_ui and chapter_ui.active():
 			chapter_ui.back()  # 0.22
 			return
+		if daily_ui and daily_ui.back():
+			return  # 0.23: окно «День» / альбом / «Находка!»
 		if state == State.HOME and tour.back(self):
 			return  # 0.17: «Назад» — пропустить экскурсию
 		if state == State.HOME and decor_ui and decor_ui.back():
@@ -1417,7 +1454,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _key(e: InputEventKey) -> void:
-	if (notice_ui and notice_ui.active()) or (chapter_ui and chapter_ui.active()):
+	if (notice_ui and notice_ui.active()) or (chapter_ui and chapter_ui.active()) or (daily_ui and daily_ui.active()):
 		return  # 0.13: открыто окно (например, ввод имени) — клавиши не управляют игрой
 	match e.keycode:
 		KEY_LEFT: _press("left")
@@ -1454,6 +1491,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 	if chapter_ui and chapter_ui.active():
 		chapter_ui.tap(pos)  # 0.22: окно ветерана / «Новая глава скоро»
 		return
+	if daily_ui and daily_ui.tap(pos):
+		return  # 0.23: окно «День», альбом находок, карточка «Находка!»
 	match state:
 		State.SPLASH:
 			go_home()
@@ -1477,6 +1516,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 				return
 			if EndlessUI.tap_home(self, pos):
 				return  # 0.22: «Бесконечные глубины»
+			if daily_ui and daily_ui.tap_home(pos):
+				return  # 0.23: кнопки «День» и «Находки»
 			if not assist_ui.tap_home(pos) and not screens.tap_home(pos) and home3d:
 				home3d.touch(idx, pos, true)  # 0.12: мимо кнопок — камера 3D-дома
 			return
@@ -1499,6 +1540,8 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 				return
 			if state == State.LOSE and mode == Endless.MODE and EndlessUI.tap_end(self, pos):
 				return  # 0.22: итог забега
+			if mode == Daily.MODE and daily_ui and daily_ui.tap_end(pos):
+				return  # 0.23: итог уровня дня
 			if state == State.WIN and ChestBoost.tap_pick(self, pos):
 				return  # 0.21: окно выбора бустера забирает касания
 			if state == State.LOSE and assist_ui.tap_lose(pos):
@@ -1675,6 +1718,8 @@ func _draw() -> void:
 				trophy_ui.draw_home()
 			lantern.draw_home(self)  # 0.21: «Фонарь Уха»
 			EndlessUI.draw_home_button(self)  # 0.22: «Бесконечные глубины»
+			if daily_ui:
+				daily_ui.draw_home()  # 0.23: кнопки «День» и «Находки»
 			tour.draw(self)  # 0.17: экскурсия по главному экрану — поверх всего
 			if home3d and home3d.load_fade > 0.0:
 				LoadingUI.draw(self, Rect2(0, 0, W, H), home3d.load_fade, 1.0)  # фон загрузки гаснет
@@ -1718,6 +1763,8 @@ func _draw() -> void:
 		if mode == Endless.MODE:
 			EndlessUI.draw(self)  # 0.22: подъём ряда, выбор закона яруса
 	_draw_overlay()
+	if daily_ui:
+		daily_ui.draw_top()  # 0.23: «Находка!» поверх окна победы
 
 
 ## 0.9: подсказка при первом заходе в гардероб — на первой карточке вещи.
@@ -1951,6 +1998,8 @@ func _draw_panel() -> void:
 	var stats := [[I18n.t("panel_score"), str(int(shown_score)), val * bump], [I18n.t("panel_level"), str(level), val], [I18n.t("panel_pieces"), "%d" % pieces_used, val]]
 	if mode == Endless.MODE:  # 0.22: в забеге вместо уровня — рекорд глубины
 		stats[1] = [I18n.t("end_panel_best"), I18n.t("end_m") % maxi(endless_best, Endless.depth(deep)), val]
+	elif mode == Daily.MODE:  # 0.23: уровень дня — дата
+		stats[1] = [I18n.t("daily_panel"), Daily.date_short(daily.playing_day), val]
 	var step_y := 86.0 if access.big else 80.0
 	var sy := y + 104.0
 	for i in stats.size():
@@ -1962,7 +2011,7 @@ func _draw_panel() -> void:
 			draw_string(font, Vector2(panel_x, sy + val + 2), stats[i][1], HORIZONTAL_ALIGNMENT_LEFT, pw, int(stats[i][2]), TEXT)
 	# 0.18: под числом фигур — «до 3 звёзд» (звёздочки и сколько фигур ещё можно)
 	var gy := sy + val + 2.0 + access.fs(24) + 12.0
-	var gh: float = StarGoal.draw(self, panel_x, gy, pw, access.fs(24)) if mode != Endless.MODE else 0.0
+	var gh: float = StarGoal.draw(self, panel_x, gy, pw, access.fs(24)) if mode not in [Endless.MODE, Daily.MODE] else 0.0
 	# 0.19: окно для подсказки обучения «Меньше фигур — больше звёзд» — счётчик фигур и строка звёзд
 	star_goal_rect = Rect2(panel_x - 10, sy - lab - 8, pw + 20, gy + 10 - (sy - lab - 8))
 	# 0.17: герой в своём наряде — от последней строки до низа поля
@@ -2106,6 +2155,10 @@ func _draw_overlay() -> void:
 			pass  # 0.17: герой на панели празднует — окно победы чуть позже
 		State.LOSE when state_time < 0.0:
 			pass
+		State.WIN when mode == Daily.MODE:
+			daily_ui.draw_win()  # 0.23: «Уровень дня пройден!», осколки и находка
+		State.LOSE when mode == Daily.MODE:
+			screens.draw_lose()  # 0.23: «почти получилось» без «Помощи кристалла»
 		State.WIN:
 			screens.draw_win()
 			if trophy_ui:
