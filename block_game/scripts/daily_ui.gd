@@ -255,7 +255,7 @@ func theme_icon(theme: String, c: Vector2, s: float) -> void:
 # ---------- Главный экран ----------
 
 func day_rect() -> Rect2:
-	return Rect2(g.W - 128, 240, 108, 108)
+	return Rect2(g.W - 128, 368, 108, 108)  # под Кузницей и «Лавкой Уха» (часть B, y 240)
 
 
 func finds_rect() -> Rect2:

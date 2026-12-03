@@ -722,10 +722,10 @@ func _test_ui() -> void:
 	var er: Rect2 = load("res://scripts/endless_ui.gd").home_rect(g)
 	var ok := true
 	for r in [ui.day_rect(), ui.finds_rect()]:
-		for o in [fr, tr, er, g.screens.home_layout().play, g.screens.home_layout().lang, g.screens.home_layout().avatar]:
+		for o in [fr, tr, er, Rect2(g.W - 128, 240, 108, 108), g.screens.home_layout().play, g.screens.home_layout().lang, g.screens.home_layout().avatar]:
 			if r.intersects(o):
 				ok = false
-	check(ok, "кнопки не наезжают на Кузницу, Короны, Глубины, «Играть», язык и аватар")
+	check(ok, "кнопки не наезжают на Кузницу, «Лавку Уха» (часть B), Короны, Глубины, «Играть», язык и аватар")
 	g._touch_down(0, ui.day_rect().get_center())
 	check(ui.mode == "day" and ui.active(), "касание «День» — окно «Сегодня»")
 	g.queue_redraw()
