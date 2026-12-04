@@ -86,19 +86,19 @@ func draw(g) -> void:
 		return
 	if warning(g):
 		var left := int(g.rise_left)
-		warn_bar(g, 1.0 if left <= 1 else 0.6)
+		warn_bar(g, 1.0 if left <= 1 else 0.8)
 		_countdown(g, left)
 	if tip_on(g):
 		_tip(g)
 	_draw_flyers(g)
 
 
-## Отсчёт: плашка внизу поля по центру — стрелка вверх и число фигур до подъёма.
+## Отсчёт: плашка под полем по центру (не закрывает клетки) — стрелка вверх и число фигур до подъёма.
 static func _countdown(g, left: int) -> void:
 	var bp: Vector2 = g.board_pos
 	var bw: float = g.COLS * g.CELL
 	var by: float = bp.y + g.ROWS * g.CELL
-	var r := Rect2(bp.x + bw / 2.0 - 46, by - 74, 92, 44)
+	var r := Rect2(bp.x + bw / 2.0 - 46, by + 14, 92, 44)
 	var pulse := 0.5 + 0.5 * sin(g.t_total * 8.0)
 	g._rbox(r.grow(2), Color(RED, 0.5 + 0.3 * pulse), 16)
 	g._rbox(r, Color(0.12, 0.04, 0.12, 0.95), 14)
@@ -155,5 +155,5 @@ func draw_counter(g) -> void:
 	var k := ring / RING_TIME
 	var c := counter_pos(g)
 	g.draw_arc(c, 30.0 + 26.0 * k, 0, TAU, 32, Color(GEM, 1.0 - k), 4.0, true)
-	var txt := "+%d" % ring_n
-	g.draw_string(g.font, c + Vector2(40, -26 - 30.0 * k), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(GEM, 1.0 - k * k))
+	var txt := "+%d" % ring_n  # под числом «x/N» (над строкой «СЧЁТ»), гаснет
+	g.draw_string(g.font, c + Vector2(34, 44), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(GEM, 1.0 - k * k))
