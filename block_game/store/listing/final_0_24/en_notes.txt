@@ -1,0 +1,1 @@
+New: the game now tells you when an update is out on Google Play and lets you download it without leaving the game. Your progress is saved.
