@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Cascado 0.24: плагин Google Play In-App Updates. Разрешений не добавляет. -->
+    <application>
+        <meta-data
+            android:name="org.godotengine.plugin.v2.CascadoInAppUpdate"
+            android:value="com.owlightgames.cascado.inappupdate.InAppUpdatePlugin" />
+    </application>
+</manifest>

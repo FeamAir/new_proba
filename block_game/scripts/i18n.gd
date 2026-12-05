@@ -757,6 +757,8 @@ const STR := {
 
 ## 0.23: тексты «Стража зала» — в своём файле.
 const STR_023_GUARD := preload("res://scripts/guardian_text.gd").STR
+## 0.24: окно «Вышло обновление!» (scripts/app_update.gd) — тексты в своём файле.
+const STR_024_UPDATE := preload("res://scripts/app_update_text.gd").STR
 
 
 ## Строка на текущем языке; нет перевода — английская; нет и её — сам ключ.
@@ -768,7 +770,8 @@ static func has(key: String) -> bool:
 static func _dicts(l: String) -> Array:
 	return [STR.get(l, {}), STR_015.get(l, {}), STR_016.get(l, {}), STR_017_TOUR.get(l, {}), STR_018.get(l, {}), STR_018_FUN.get(l, {}), STR_018_GOALS.get(l, {}), STR_PRIVACY.get(l, {}), STR_019_STARS.get(l, {}), STR_021_SKILL.get(l, {}), STR_021_GOALS.get(l, {}),
 		STR_022_DEPTHS.get(l, {}), STR_022_CROWNS.get(l, {}), STR_023_BOOSTERS.get(l, {}), STR_023_DAILY.get(l, {}),
-		STR_023_GUARD.get(l, {})]  # 0.23: «Страж зала» (scripts/guardian_text.gd)
+		STR_023_GUARD.get(l, {}),  # 0.23: «Страж зала» (scripts/guardian_text.gd)
+		STR_024_UPDATE.get(l, {})]  # 0.24: «Вышло обновление!» (scripts/app_update_text.gd)
 
 
 ## Есть ли ключ в языке l (в основном словаре или в блоках версий)

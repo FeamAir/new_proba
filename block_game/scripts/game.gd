@@ -245,6 +245,9 @@ const Finds := preload("res://scripts/finds.gd")
 var daily = Daily.new()
 var finds = Finds.new()
 var daily_ui
+## 0.24: «Вышло обновление!» — Google Play In-App Updates (scripts/app_update.gd; без Play — ничего не делает)
+const AppUpdate := preload("res://scripts/app_update.gd")
+var app_update
 # --- 0.23: «Страж зала» — бой на 10-м уровне зала (scripts/guardian.gd, рисунок — guardian_draw.gd) ---
 const Guardian := preload("res://scripts/guardian.gd")
 const GuardianDraw := preload("res://scripts/guardian_draw.gd")
@@ -326,6 +329,7 @@ func _ready() -> void:
 	access_ui = AccessUI.new(self)
 	privacy = Privacy.new(self)
 	boost_ui = BoostUI.new(self)  # 0.23
+	app_update = AppUpdate.new(self)  # 0.24
 	play_hero.setup(self)  # 0.17: картинка героя панели (перерисовывается 20–30 раз в секунду)
 	home3d = Home3D.new()
 	home3d.name = "Home3D"
@@ -1301,6 +1305,8 @@ func _load() -> void:
 	Endless.load_from(self, cfg)  # 0.22: рекорд «Бесконечных глубин»
 	daily.load_from(cfg)  # 0.23: [daily] и [finds]; в старом сохранении их нет
 	finds.load_from(cfg)
+	if app_update:
+		app_update.load_from(cfg)  # 0.24: [update] — «Позже» для новой версии
 	if not cfg.has_section("stats") and total_stars() > 0:
 		assist.gift_given = true  # игрок с прогрессом — не новичок
 	# Подарок игрокам версий до 0.6: осколки за уже пройденное (один раз, пока нет раздела [meta]).
@@ -1359,6 +1365,8 @@ func _save() -> void:
 	Endless.save_to(self, cfg)
 	daily.save_to(cfg)  # 0.23
 	finds.save_to(cfg)
+	if app_update:
+		app_update.save_to(cfg)  # 0.24
 	if home3d:
 		home3d.save_to(cfg)
 	cfg.save(SAVE_PATH)
@@ -1444,6 +1452,8 @@ func _process(delta: float) -> void:
 	daily.poll(self)  # 0.23: задания дня (приём героя, глубина забега)
 	if daily_ui:
 		daily_ui.update(delta)
+	if app_update:
+		app_update.update(delta)  # 0.24: спросить Play об обновлении на главном экране
 	for idx in held.keys():
 		var n: String = held[idx]
 		if n in ["left", "right", "soft"]:
@@ -1458,6 +1468,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		pause_game()  # 0.19: и во время каскада — продолжится с того же места
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if app_update and app_update.active():
+			app_update.back()  # 0.24: «Назад» = «Позже»
+			return
 		if notice_ui and notice_ui.active():
 			notice_ui.back()
 			return
@@ -1512,7 +1525,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _key(e: InputEventKey) -> void:
-	if (notice_ui and notice_ui.active()) or (chapter_ui and chapter_ui.active()) or (boost_ui and boost_ui.active()) or (daily_ui and daily_ui.active()):
+	if (app_update and app_update.active()) or (notice_ui and notice_ui.active()) or (chapter_ui and chapter_ui.active()) or (boost_ui and boost_ui.active()) or (daily_ui and daily_ui.active()):
 		return  # 0.13: открыто окно (например, ввод имени) — клавиши не управляют игрой
 	match e.keycode:
 		KEY_LEFT: _press("left")
@@ -1543,6 +1556,9 @@ func _press(n: String) -> void:
 
 
 func _touch_down(idx: int, pos: Vector2) -> void:
+	if app_update and app_update.active():
+		app_update.tap(pos)  # 0.24: окно «Вышло обновление!» забирает касания
+		return
 	if notice_ui and notice_ui.active():
 		notice_ui.tap(pos)  # 0.12b: открытое окно забирает касания
 		return
