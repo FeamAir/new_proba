@@ -90,7 +90,7 @@ func _step(gm, secs: float) -> void:
 func _test_rules() -> void:
 	print("— самоцветы залов: правила (0.22; до 0.22 — кубки)")
 	check(Meta.gem_count(1) == 0 and Meta.gem_count(10) == 0 and Meta.gem_count(11) == 1, "самоцвет зала 1 — после прохождения 10-го уровня (открыт 11-й)")
-	check(Meta.gem_count(61) == 6 and Meta.gem_count(101) == 10 and Meta.gem_count(111) == 11 and Meta.gem_count(250) == 20, "6 залов — 6 самоцветов; 0.22: готовы главы 1–2 (200 уровней) — больше 20 не бывает")
+	check(Meta.gem_count(61) == 6 and Meta.gem_count(101) == 10 and Meta.gem_count(111) == 11 and Meta.gem_count(250) == 24 and Meta.gem_count(350) == 30, "6 залов — 6 самоцветов; 0.25: готовы главы 1–3 (300 уровней) — больше 30 не бывает")
 	check(Meta.gems(35) == [1, 2, 3], "самоцветы — номера пройденных залов")
 	for n in range(1, 11):
 		check(Meta.hall_done(n, n * 10 + 1) == (Meta.gem_count(n * 10 + 1) >= n), "самоцвет %d совпадает с «зал пройден»" % n)

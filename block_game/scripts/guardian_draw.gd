@@ -4,6 +4,8 @@ extends RefCounted
 ##   Каменный краб (crab) — круглый фиолетово-каменный панцирь с тремя кристаллами на спине, глаза на стебельках,
 ##     большие клешни, румяные щёки и улыбка; готовит удар — клешни подняты и дрожат, брови сердитые.
 ##   Лозняк (vine) — зелёный пушистый кустик с листьями-хохолком и розовым цветком, руки-лозы с усиками.
+##   0.25: Магмовый голем (golem) — круглый валун из тёмного базальта с пульсирующими лавовыми трещинами,
+##     язычки пламени на макушке, каменные кулаки (готовит удар — кулаки подняты и светятся), светящееся «сердце».
 ## Шапка уровня (вместо названия игры): страж слева, справа — имя, полоска здоровья, следующий удар и отсчёт,
 ## во время подготовки — «Сбей:» и точки урона. На поле — цель удара (колонки, нижний ряд или клетки).
 ## Объект (game.gd guard_fx) хранит только анимации: вспышку урона, всплывающие числа, подготовку,
@@ -12,15 +14,19 @@ extends RefCounted
 const Guardian := preload("res://scripts/guardian.gd")
 const Obstacles := preload("res://scripts/obstacles.gd")
 const ObstaclesDraw := preload("res://scripts/obstacles_draw.gd")
+const Ob3 := preload("res://scripts/obstacles3.gd")  # 0.25
+const Ob3Draw := preload("res://scripts/obstacles3_draw.gd")
 const I18n := preload("res://scripts/i18n.gd")
 
 const DEFEAT_TIME := 1.8    # анимация поражения стража (окно победы — после неё)
 const HP_COL := Color("#FF4D6D")
 const WARN_COL := Color("#FF8A3D")
 const BREAK_COL := Color("#7FFFD4")
-const ATK_COL := {"rocks": Color("#FF8A3D"), "wall": Color("#FF5E5E"), "sprouts": Color("#5BE07A"), "frost": Color("#8FE3FF")}
+const ATK_COL := {"rocks": Color("#FF8A3D"), "wall": Color("#FF5E5E"), "sprouts": Color("#5BE07A"), "frost": Color("#8FE3FF"),
+	"embers": Color("#FFB03A"), "erupt": Color("#FF5A3C")}
 const CRAB := {"body": Color("#7A64A8"), "dark": Color("#4A3B6B"), "light": Color("#A792D6"), "gem": Color("#9FF6FF")}
 const VINE := {"body": Color("#3FAE5A"), "dark": Color("#1F6B3A"), "light": Color("#7BE07F"), "petal": Color("#FF8FB8")}
+const GOLEM := {"body": Color("#5C3D3A"), "dark": Color("#3A2624"), "light": Color("#86605A"), "lava": Color("#FF8A2B"), "hot": Color("#FFD25A")}
 
 var t := 0.0
 var hurt := 0.0             # 1 → 0: вспышка после урона
@@ -238,6 +244,14 @@ static func attack_icon(g, kind: String, c: Vector2, s: float) -> void:
 			g.draw_colored_polygon(_leaf(c + Vector2(0, s * 0.1), s * 0.36, PI + 0.7), VINE.body)
 		"frost":
 			snowflake(g, c, s * 0.42, ATK_COL.frost, 3.0)
+		"embers":
+			Ob3Draw.draw_ember(g, c - Vector2(s * 0.3, s * 0.3), s * 0.6, g.t_total)
+		"erupt":
+			for k in 3:
+				g._rbox(Rect2(c + Vector2(-s * 0.42 + k * s * 0.29, s * 0.02 - (k % 2) * s * 0.14), Vector2(s * 0.26, s * 0.3)), Color("#86605A"), 3)
+			for k in 2:
+				var ax: float = c.x + (k - 0.5) * s * 0.5
+				g.draw_polyline(PackedVector2Array([Vector2(ax - s * 0.12, c.y - s * 0.22), Vector2(ax, c.y - s * 0.4), Vector2(ax + s * 0.12, c.y - s * 0.22)]), col, 3.0, true)
 
 
 static func snowflake(g, c: Vector2, r: float, col: Color, w: float) -> void:
@@ -295,6 +309,8 @@ static func draw_creature(g, id: String, c: Vector2, s: float, fx = null, st: Di
 	g.draw_set_transform(g.draw_off + c + off * s, rot, Vector2(scale, scale))
 	if id == "vine":
 		_vine(g, mood)
+	elif id == "golem":
+		_golem(g, mood)
 	else:
 		_crab(g, mood)
 	if mood.dizzy:  # звёздочки над головой
@@ -488,6 +504,67 @@ static func _vine(g, m: Dictionary) -> void:
 	_face(g, m, 4.0, 22.0)
 
 
+## 0.25: Магмовый голем (центр в 0,0; ширина ±130, высота -100..60).
+static func _golem(g, m: Dictionary) -> void:
+	var body := _col(m, GOLEM.body)
+	var dark := _col(m, GOLEM.dark)
+	var light := _col(m, GOLEM.light)
+	var tt: float = m.t
+	var glow := 0.6 + 0.4 * sin(tt * 3.0)
+	if m.armed:
+		glow = 0.8 + 0.2 * sin(tt * 14.0)
+	var lava := _col(m, Color(GOLEM.lava, glow))
+	var hot := _col(m, Color(GOLEM.hot, glow))
+	g.draw_colored_polygon(_ell(Vector2(0, 58), 96, 11, 18), Color(0, 0, 0, 0.25 * float(m.get("alpha", 1.0))))
+	# ножки-валуны
+	for side in [-1.0, 1.0]:
+		g.draw_colored_polygon(_ell(Vector2(side * 34, 46), 24, 14, 12), dark)
+		g.draw_colored_polygon(_ell(Vector2(side * 30, 40), 14, 6, 10), light)
+	# руки и кулаки (готовит удар — подняты и светятся)
+	var raise := -30.0 + 3.0 * sin(tt * 16.0) if m.armed else 6.0 * sin(tt * 2.0)
+	for side in [-1.0, 1.0]:
+		var sh := Vector2(side * 66, -4)
+		var fist := Vector2(side * 112, 10 + raise)
+		g.draw_line(sh, fist, dark, 22.0, true)
+		g.draw_line(sh, fist, body, 14.0, true)
+		var fp := PackedVector2Array([fist + Vector2(-22, -14), fist + Vector2(-6, -24), fist + Vector2(18, -18), fist + Vector2(24, 4),
+			fist + Vector2(10, 22), fist + Vector2(-16, 20), fist + Vector2(-26, 2)])
+		g.draw_colored_polygon(fp, body)
+		g.draw_polyline(PackedVector2Array([fist + Vector2(-12, -6), fist + Vector2(0, 2), fist + Vector2(12, -4)]), lava, 4.0, true)
+		if m.armed:
+			g.draw_circle(fist, 30.0, _col(m, Color(GOLEM.lava, 0.25 * glow)), true, -1.0, true)
+	# пламя на макушке
+	for k in 5:
+		var fx := (k - 2) * 17.0
+		var h := 34.0 + 10.0 * sin(tt * 6.0 + k * 1.7) - absf(k - 2) * 7.0
+		var base := Vector2(fx, -58 + absf(k - 2) * 6.0)
+		var fl := PackedVector2Array([base + Vector2(-11, 6), base + Vector2(sin(tt * 8.0 + k) * 4.0, -h), base + Vector2(11, 6)])
+		g.draw_colored_polygon(fl, lava)
+		var fi := PackedVector2Array([base + Vector2(-5, 6), base + Vector2(sin(tt * 8.0 + k) * 2.0, -h * 0.55), base + Vector2(5, 6)])
+		g.draw_colored_polygon(fi, hot)
+	# тело-валун (неровный многоугольник)
+	var pts := PackedVector2Array()
+	for k in 18:
+		var a := TAU * k / 18.0
+		var rr := 1.0 + 0.06 * sin(k * 2.7) + 0.04 * cos(k * 4.1)
+		pts.append(Vector2(cos(a) * 74.0 * rr, sin(a) * 62.0 * rr))
+	g.draw_colored_polygon(pts, body)
+	g.draw_colored_polygon(_ell(Vector2(0, 26), 62, 28, 20), _col(m, Color(GOLEM.dark, 0.5)))
+	g.draw_colored_polygon(_ell(Vector2(-20, -32), 36, 13, 16, -0.2), _col(m, Color(GOLEM.light, 0.6)))
+	# лавовые трещины
+	for cr in [[Vector2(-58, -8), Vector2(-40, 2), Vector2(-46, 20)], [Vector2(56, -14), Vector2(40, -2), Vector2(50, 16)],
+			[Vector2(-20, 44), Vector2(-6, 34), Vector2(10, 46)]]:
+		var cp := PackedVector2Array(cr)
+		g.draw_polyline(cp, lava, 6.0, true)
+		g.draw_polyline(cp, hot, 2.0, true)
+	# светящееся сердце
+	g.draw_circle(Vector2(0, 30), 12.0 + 2.0 * glow, lava, true, -1.0, true)
+	g.draw_circle(Vector2(0, 30), 6.0, hot, true, -1.0, true)
+	for side in [-1.0, 1.0]:
+		_eye(g, m, Vector2(side * 24, -14), 15.0, side)
+	_face(g, m, 0.0, 24.0)
+
+
 # ---------- Поле: цель удара, вспышки удара, подсказка ----------
 
 static func draw_board(g) -> void:
@@ -503,7 +580,15 @@ static func draw_board(g) -> void:
 	var col: Color = ATK_COL.get(kind, WARN_COL)
 	if kind != "" and g.state in [g.State.PLAYING, g.State.CLEARING, g.State.SETTLE]:
 		match kind:
-			"rocks", "sprouts":
+			"erupt":  # 0.25: колонки поднимутся снизу — подсветка колонки и стрелки вверх под полем
+				for x in st.tgt:
+					var cx: float = bp.x + int(x) * cs
+					g.draw_rect(Rect2(cx + 3, bp.y + 4 * cs, cs - 6, (g.ROWS - 4) * cs), Color(col, 0.07 + 0.08 * pulse))
+					g._rbox(Rect2(cx + 4, bp.y + (g.ROWS - 1) * cs + 4, cs - 8, cs - 8), Color(col, 0.2 + 0.2 * pulse), 10)
+					var by: float = bp.y + g.ROWS * cs + 30.0 - fmod(tt * 30.0, 18.0)
+					g.draw_polyline(PackedVector2Array([Vector2(cx + 14, by), Vector2(cx + cs / 2.0, by - 13), Vector2(cx + cs - 14, by)]), Color(col, 0.9), 5.0, true)
+					attack_icon(g, kind, Vector2(cx + cs / 2.0, bp.y + (g.ROWS - 0.5) * cs), cs * 0.7)
+			"rocks", "sprouts", "embers":
 				var land: Array = Guardian.drop_cells(g.board, st.tgt, int(st.get("pow", 1)), g.COLS, g.ROWS)
 				for x in st.tgt:
 					var top_y: int = g.ROWS
@@ -592,8 +677,12 @@ static func map_badge(g, c: Vector2, n: int) -> void:
 	var id := Guardian.kind_of(n)
 	g.draw_circle(at, 25, Color(0.06, 0.035, 0.13, 0.92), true, -1.0, true)
 	g.draw_arc(at, 25, 0, TAU, 32, Color(HP_COL, 0.9), 3.0, true)
-	var body: Color = VINE.body if id == "vine" else CRAB.body
-	if id == "vine":
+	var body: Color = VINE.body if id == "vine" else (GOLEM.body if id == "golem" else CRAB.body)
+	if id == "golem":  # 0.25: язычки пламени на макушке
+		for k in 3:
+			var fx := at + Vector2((k - 1) * 8.0, -8)
+			g.draw_colored_polygon(PackedVector2Array([fx + Vector2(-5, 2), fx + Vector2(0, -14 + absf(k - 1) * 4.0), fx + Vector2(5, 2)]), GOLEM.lava)
+	elif id == "vine":
 		for k in 3:
 			g.draw_colored_polygon(_leaf(at + Vector2(0, -6), 16.0, -PI / 2.0 + (k - 1) * 0.5), VINE.light)
 	else:

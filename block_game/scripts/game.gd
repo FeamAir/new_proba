@@ -223,6 +223,12 @@ var obst_seed := 0              # зерно хода препятствий (з
 var obst_tip := ""              # подсказка о препятствии над полем (ключ i18n tip_*), пока поставлены первые 2 фигуры
 var clear_keep := {}            # клетки, что уцелеют после текущей очистки (треснувший лёд, порванная цепь)
 var obst_fx = ObstaclesDraw.new()  # анимации: перелёт светлячка, рост лозы (объект — не в снимке отмены)
+## 0.25: Глава 3 — угли и гейзеры (правила scripts/obstacles3.gd, рисунок obstacles3_draw.gd, цель «потуши угли»).
+## Состояние хода — словарь ob3 (Ob3.new_state: таймеры, «остыли», потушено) — его снимает «Совиное время».
+const Ob3 := preload("res://scripts/obstacles3.gd")
+const Ob3Draw := preload("res://scripts/obstacles3_draw.gd")
+var ob3 := {}
+var ob3_fx = Ob3Draw.new()      # анимации: огонь перекинулся, извержение (не в снимке отмены)
 var mode := ""                  # "" — уровни, "endless" — «Бесконечные глубины»
 var deep := {}                  # состояние забега (Endless.new_state)
 var lift := 0.0                 # анимация подъёма ряда (1 → 0)
@@ -463,7 +469,7 @@ func start_level(n: int, row := {}) -> void:
 	var sp: Dictionary = Specials.place(board, p, COLS, ROWS)
 	var obp: Dictionary = Obstacles.place(board, p, COLS, ROWS)  # 0.22: цепи, лёд, лоза, светлячки — своим генератором
 	goal = Specials.goal_of(p)
-	if (goal == Specials.GOAL_PET and sp.pet < 0) or (goal == Specials.GOAL_CHEST and sp.chest < 0) or (goal == Specials.GOAL_FF and obp.ff <= 0):
+	if (goal == Specials.GOAL_PET and sp.pet < 0) or (goal == Specials.GOAL_CHEST and sp.chest < 0) or (goal == Specials.GOAL_FF and obp.ff <= 0) or (goal == Specials.GOAL_EMBERS and obp.ember <= 0):
 		goal = Specials.GOAL_CRYSTALS  # не поместилось — обычная цель (тест следит, чтобы такого не было)
 	Guardian.start(self, p)  # 0.23: цель "guardian" и состояние боя (или guard = {})
 	Rise.start(self, p)  # 0.23: «Растущий камень» (после выбора цели: не в бою со стражем)
@@ -477,6 +483,7 @@ func start_level(n: int, row := {}) -> void:
 	ff_every = maxi(0, int(p.get("ff_every", Obstacles.FF_EVERY)))
 	vine_every = maxi(0, int(p.get("vine_every", Obstacles.VINE_EVERY)))
 	ff_need = int(p.get("ff_need", 0))
+	ob3 = Ob3.new_state(p)  # 0.25: угли и гейзеры
 	bombs_total = sp.bombs
 	bombs_blown = 0
 	chest_shards = sp.shards
@@ -521,7 +528,9 @@ func start_level(n: int, row := {}) -> void:
 	ff_total = Obstacles.count(board, Obstacles.FIREFLY)
 	obst_tip = ObstaclesDraw.tip_of(board)
 	ff_need = clampi((ff_need if ff_need > 0 else ff_total) - ff_assist, mini(1, ff_total), ff_total)
+	ob3.ember_start = Ob3.count(board, Ob3.EMBER)
 	obst_fx.reset()
+	ob3_fx.reset()
 	# тайник держится одной группой (падает целиком)
 	Specials.tag_chest(board, piece_ids)
 	chest_left = Specials.count(board, CHEST)
@@ -559,6 +568,9 @@ func _apply_assist(n: int, chest_x := -1) -> void:
 		return
 	if goal == Guardian.GOAL:  # 0.23: страж слабее (ряды не убираются)
 		_popup(I18n.t("boost_guard_popup") % Guardian.assist(self, rows), board_pos + Vector2(COLS * CELL / 2.0, (ROWS - 4) * CELL), CRYSTAL_COL, 34)
+		return
+	if goal == Specials.GOAL_EMBERS:  # 0.25: часть углей остыла (стали простым камнем; ряды не убираются)
+		_popup(I18n.t("boost_ember_popup") % Ob3Draw.cool_some(self, rows), board_pos + Vector2(COLS * CELL / 2.0, (ROWS - 4) * CELL), CRYSTAL_COL, 34)
 		return
 	if goal == Specials.GOAL_FF:  # 0.22: светлячков нужно поймать меньше (ряды не убираются)
 		ff_assist = rows
@@ -918,7 +930,8 @@ func _check_lines() -> bool:
 	daily.on_clear(self, n, freed, ob, gone)  # 0.23: задания дня
 	if ob.ff > 0:
 		collect_ff(ob.ff, ff_at)
-	Guardian.on_clear(self, n, freed + int(ob.ff))  # 0.23: урон стражу (ряды × звено, кристаллы, светлячки)
+	ob3_hit(ob, Vector2(px_mid(), board_pos.y + (clearing_rows[0] + 0.5) * CELL))  # 0.25: угли потушены, гейзеры засыпаны
+	Guardian.on_clear(self, n, freed + int(ob.ff) + int(ob.ember))  # 0.23: урон стражу (ряды × звено, кристаллы, светлячки; 0.25: угли)
 	if ob.cracked > 0 or ob.broken > 0:
 		play("land", 1.6 if ob.cracked > 0 else 0.8, -3.0)
 	if freed > 0 and crystals_left <= 0 and goal == Specials.GOAL_CRYSTALS:
@@ -1024,6 +1037,8 @@ func goal_done() -> bool:
 			return chest_open
 		Specials.GOAL_FF:
 			return ff_got >= ff_need
+		Specials.GOAL_EMBERS:
+			return Ob3.count(board, Ob3.EMBER) == 0  # 0.25: все угли потушены
 		Endless.GOAL:
 			return false  # 0.22: забег — до конца поля
 		Guardian.GOAL:
@@ -1046,6 +1061,8 @@ func goal_status() -> String:
 			return I18n.t("lose_chest") % [chest_total - chest_left, chest_total]
 		Specials.GOAL_FF:
 			return I18n.t("lose_ff") % [ff_got, ff_need]
+		Specials.GOAL_EMBERS:
+			return I18n.t("lose_embers") % Ob3.count(board, Ob3.EMBER)
 		Guardian.GOAL:
 			return I18n.t("lose_guard") % [int(guard.max) - int(guard.hp), int(guard.max)]
 	return I18n.t("lose_crystals") % [crystals_total - crystals_left, crystals_total]
@@ -1103,10 +1120,14 @@ func collect_ff(n: int, at := Vector2.ZERO) -> void:
 ## 0.22: ход препятствий после фигуры (лоза растёт, светлячки перелетают; правила — scripts/obstacles.gd).
 func obstacles_turn() -> void:
 	var st := {"vine_every": vine_every, "vine_timer": vine_timer, "vine_cut": vine_cut, "ff_every": ff_every, "ff_timer": ff_timer}
+	st.merge(ob3)  # 0.25: угли и гейзеры
 	var r: Dictionary = Obstacles.turn(board, piece_ids, st, COLS, ROWS, obst_seed, pieces_used)
 	vine_timer = st.vine_timer if st.has("vine_timer") else 0
 	ff_timer = st.ff_timer if st.has("ff_timer") else 0
 	vine_cut = false
+	for k in ob3:
+		ob3[k] = st[k]
+	ob3_fx.on_turn(self, r)
 	if int(r.grew) >= 0:
 		obst_fx.grow(int(r.grew))
 		play("rotate", 0.6, -4.0)
@@ -1114,6 +1135,32 @@ func obstacles_turn() -> void:
 		obst_fx.fly(Vector2(int(f[0]) % COLS, int(f[0]) / COLS), Vector2(int(f[1]) % COLS, int(f[1]) / COLS))
 	if not r.flew.is_empty():
 		play("move", 1.6, -6.0)
+
+
+## 0.25: удар по углям и гейзерам (очистка, взрыв, «бомба в руку», подкоп): ob — итог Obstacles.process.
+## Угли потушены (очки, надпись, цель «потуши угли»), гейзеры засыпаны; задет уголёк — в этот ход огонь не пойдёт.
+func ob3_hit(ob: Dictionary, at := Vector2.ZERO) -> void:
+	if ob3.is_empty():
+		return
+	if ob.get("ember_cool", false):
+		ob3.ember_cool = true
+	var ne := int(ob.get("ember", 0))
+	var ng := int(ob.get("geyser", 0))
+	if at == Vector2.ZERO:
+		at = board_pos + Vector2(COLS * CELL / 2.0, 6 * CELL)
+	if ne > 0:
+		ob3.ember_out = int(ob3.get("ember_out", 0)) + ne
+		score += Ob3.EMBER_SCORE * ne
+		_popup(I18n.t("ember_out") if ne == 1 else I18n.t("ember_out_n") % ne, Vector2(at.x, at.y - 60), Ob3Draw.EMBER_GLOW, 38)
+		play("crystal", 0.8, -2.0)
+	if ng > 0:
+		score += Ob3.GEY_SCORE * ng
+		_popup(I18n.t("geyser_out"), Vector2(at.x, at.y - (110 if ne > 0 else 60)), Ob3Draw.STEAM, 36)
+		play("land", 1.3, -3.0)
+
+
+func px_mid() -> float:
+	return board_pos.x + COLS * CELL / 2.0
 
 
 ## 0.22: «Бесконечные глубины» — новый забег (scripts/endless.gd). Её зовёт кнопка на главном экране и screens.open_endless().
@@ -1429,6 +1476,7 @@ func _process(delta: float) -> void:
 	boom_fx.update(delta)
 	lantern.update(delta)  # 0.21
 	obst_fx.update(delta)  # 0.22
+	ob3_fx.update(delta)  # 0.25
 	guard_fx.update(delta)  # 0.23
 	lift = maxf(0.0, lift - delta * 5.0)
 	rise_fx.update(delta)
@@ -1955,11 +2003,12 @@ func _draw_board() -> void:
 			if v == PET and boom_fx.pet_t < 1.0 and boom_fx.pet_from.x >= 0.0:  # 0.21: плавный шаг кротёнка
 				bp = (board_pos + boom_fx.pet_from * CELL).lerp(bp, boom_fx.pet_t)
 			if v >= Obstacles.CHAIN:  # 0.22: препятствия — с анимацией роста лозы и полёта светлячка
-				ObstaclesDraw.draw_cell(self, bp, CELL, v, obst_fx, y * COLS + x)
+				ObstaclesDraw.draw_cell(self, bp, CELL, v, obst_fx if v < Obstacles.EMBER else ob3_fx, y * COLS + x)
 				continue
 			_draw_block(bp, CELL, v)
 	_draw_chest_lock(settle_k)
 	ObstaclesDraw.draw_timers(self)  # 0.22: точки до роста лозы и перелёта светлячков
+	Ob3Draw.draw_board(self)  # 0.25: точки до огня и извержения, струя пара над гейзером
 	if goal == Guardian.GOAL:
 		GuardianDraw.draw_board(self)  # 0.23: цель удара стража, вспышки удара, подсказка
 	if goal == Specials.GOAL_PET and not pet_home:  # 0.21: норка и подсветка следующего шага
@@ -2139,6 +2188,8 @@ func _draw_goal_panel(y: float, pw: float, lab: int) -> void:
 		draw_string(font, Vector2(panel_x, y), I18n.t("panel_ff"), HORIZONTAL_ALIGNMENT_LEFT, pw, lab, DIM)
 		ObstaclesDraw.ff_icon(self, Vector2(panel_x + 22, y + 40), 56)
 		draw_string(font, Vector2(panel_x + 56, y + 52), "%d/%d" % [mini(ff_got, ff_need), ff_need], HORIZONTAL_ALIGNMENT_LEFT, pw - 56, big, ObstaclesDraw.FF_GLOW)
+	elif goal == Specials.GOAL_EMBERS:  # 0.25: потуши угли — сколько осталось
+		Ob3Draw.draw_panel(self, y, pw, lab, big)
 	elif goal == Endless.GOAL:  # 0.22: «Бесконечные глубины» — глубина и подъём
 		EndlessUI.draw_panel(self, y, pw, lab)
 	elif goal == Guardian.GOAL:  # 0.23: здоровье стража

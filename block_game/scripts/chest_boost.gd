@@ -104,6 +104,7 @@ static func hand_blast(g, cells: Array) -> bool:
 		g.collect_ff(ob.ff)
 	if ob.vine_cut:
 		g.vine_cut = true
+	g.ob3_hit(ob)  # 0.25: угли тушатся, гейзеры засыпаются
 	for i in bl.cells:
 		var v: int = g.board[i]
 		if v == g.CRYSTAL:

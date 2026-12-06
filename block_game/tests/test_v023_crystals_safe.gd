@@ -7,7 +7,9 @@ extends SceneTree
 ##   «Камнепад»/«Побеги» кладут камни только в пустые клетки; «Иней» — кристалл становится кристаллом во льду;
 ##   лоза и светлячки (Obstacles.turn) кристаллы не трогают; «Волна» льёт воду только в пустые клетки;
 ##   «Помощь кристалла» в начале уровня: счётчик = кристаллам на поле;
-##   целые партии (уровни 1–200, уровень дня, роботом со случайными приёмами героев, «бомбой в руку» и отменой):
+##   0.25: угли разгораются только в простом камне, гейзер и «Извержение» голема поднимают колонку — кристаллы едут
+##   вверх, но не пропадают; «Искры» — угли только в пустые клетки;
+##   целые партии (уровни 1–300, уровень дня, роботом со случайными приёмами героев, «бомбой в руку» и отменой):
 ##   после каждой фигуры кристаллов на поле ровно столько, сколько осталось по счётчику (crystals_left) —
 ##   кристалл уходит только очисткой/взрывом/подкопом, которые его засчитали; победа по цели «кристаллы» —
 ##   только когда на поле их нет;
@@ -82,7 +84,7 @@ func _fresh(hero := "owl") -> void:
 	g.meta.lantern = 0
 	g.meta.boost_next = ""
 	g.level_override = {}
-	g.max_level = 200
+	g.max_level = 300
 	g.stars = {}
 	g.mode = ""
 
@@ -96,6 +98,7 @@ func _run() -> void:
 	_test_wall_sweep()
 	_test_drops_frost_sweep()
 	_test_obstacles_sweep()
+	_test_ch3_sweep()
 	_test_wave_sweep()
 	_test_assist()
 	_test_levels_play()
@@ -218,7 +221,7 @@ func _test_level_rise_sweep() -> void:
 func _guard_on(kind: String, pw: int, seed_v: int) -> void:
 	_fresh()
 	g.level_override = {"g_hp": 99, "g_every": 5, "g_pow": pw}
-	g.start_level(10 if kind in ["rocks", "wall"] else 110)
+	g.start_level(10 if kind in ["rocks", "wall"] else (210 if kind in ["embers", "erupt"] else 110))
 	g.level_override = {}
 	g.guard.seed = seed_v
 	g.guard.pow = pw
@@ -322,6 +325,71 @@ func _test_obstacles_sweep() -> void:
 	check(bad == 0, "лоза и светлячки не занимают клетки кристаллов (сбоев %d)" % bad)
 
 
+# ---------- 0.25: угли, гейзеры, «Магмовый голем» ----------
+
+## Кристаллы по колонкам (сколько в каждой) — подъём колонки сохраняет их колонку и число.
+func _gem_cols(b) -> Array:
+	var out: Array = []
+	out.resize(g.COLS)
+	out.fill(0)
+	for i in b.size():
+		if Obstacles.is_gem(b[i]):
+			out[i % g.COLS] += 1
+	return out
+
+
+func _test_ch3_sweep() -> void:
+	print("— 0.25: угли и гейзеры (ход) и удары «Магмового голема» — кристаллы целы (300 + 300 полей)")
+	_fresh()
+	g.start_level(250)
+	var bad := 0
+	var spread := 0
+	var lifted := 0
+	for s in 300:
+		var r := RandomNumberGenerator.new()
+		r.seed = 7300 + s
+		_random_board(r)
+		for k in 4:
+			var i := r.randi_range(g.COLS * 6, g.board.size() - 1)
+			if not Obstacles.is_gem(g.board[i]):
+				g.board[i] = Obstacles.EMBER if k < 2 else Obstacles.GEYSER
+		var before: Array = Array(g.board).duplicate()
+		var st := {"ember_every": 1, "ember_timer": 0, "ember_cool": false, "gey_every": 1, "gey_timer": 0}
+		var res: Dictionary = Obstacles.turn(g.board, g.piece_ids, st, g.COLS, g.ROWS, s, s)
+		if int(res.get("spread", -1)) >= 0:
+			spread += 1
+			if before[int(res.spread)] != Obstacles.STONE:
+				bad += 1
+		lifted += res.get("erupt", []).size()
+		if gems(g.board) != gems(before) or _gem_cols(g.board) != _gem_cols(before):
+			bad += 1
+	check(bad == 0 and spread > 50 and lifted > 50, "огонь — только в простой камень, извержение не трогает кристаллы (огонь %d, извержений %d, сбоев %d)" % [spread, lifted, bad])
+	var bad_g := 0
+	var hits := 0
+	for s in 300:
+		var kind: String = ["embers", "erupt"][s % 2]
+		_guard_on(kind, 1 + s % 2, s)
+		g.guard.id = "golem"
+		var r := RandomNumberGenerator.new()
+		r.seed = 8100 + s
+		_random_board(r)
+		var tg := Guardian.targets(g.board, kind, g.COLS, g.ROWS, r, int(g.guard.pow), g.piece_ids)
+		if tg.is_empty():
+			continue
+		g.guard.kind = kind
+		g.guard.tgt = tg
+		var before: Array = Array(g.board).duplicate()
+		Guardian.strike(g)
+		hits += 1
+		if kind == "embers":
+			for i in before.size():
+				if before[i] != g.board[i] and (before[i] != g.EMPTY or g.board[i] != Obstacles.EMBER):
+					bad_g += 1
+		if gems(g.board) != gems(before) or _gem_cols(g.board) != _gem_cols(before):
+			bad_g += 1
+	check(bad_g == 0 and hits > 100, "«Искры» — угли только в пустые клетки, «Извержение» кристаллы не стирает (ударов %d, сбоев %d)" % [hits, bad_g])
+
+
 # ---------- «Волна» ----------
 
 func _test_wave_sweep() -> void:
@@ -355,7 +423,7 @@ func _test_wave_sweep() -> void:
 func _test_assist() -> void:
 	print("— «Помощь кристалла» (убирает нижние ряды до начала игры): счётчик = кристаллам на поле")
 	var bad := 0
-	for n in range(1, 201):
+	for n in range(1, 301):
 		if Guardian.is_level(n):
 			continue
 		for k in [1, 2, 3]:
@@ -406,19 +474,19 @@ func _piece(r: RandomNumberGenerator, allow_undo: bool) -> void:
 
 
 func _test_levels_play() -> void:
-	print("— партии уровней 1–200 и уровня дня: кристаллы на поле = счётчику после каждой фигуры")
+	print("— партии уровней 1–300 и уровня дня: кристаллы на поле = счётчику после каждой фигуры")
 	var bad := 0
 	var wins_ok := 0
 	var bad_win := 0
 	var leak := 0
 	var plays := 0
 	var strikes := 0
-	var lv: Array = range(1, 201, 3)
-	for n in range(10, 201, 10):
+	var lv: Array = range(1, 301, 3)
+	for n in range(10, 301, 10):
 		if not lv.has(n):
 			lv.append(n)
 	var rise_lv: Array = []
-	for n in range(1, 201):  # 0.23: все уровни с «Растущим камнем»
+	for n in range(1, 301):  # 0.23: все уровни с «Растущим камнем» (0.25: и Главы 3)
 		if int(Levels.params(n).get("rise", 0)) > 0:
 			rise_lv.append(n)
 			if not lv.has(n):

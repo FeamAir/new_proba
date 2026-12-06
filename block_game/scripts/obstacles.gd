@@ -23,6 +23,7 @@ extends RefCounted
 ##   светлячки раз в ff_every фигур (по умолчанию FF_EVERY, 0 — не летают) перелетают на соседнюю клетку
 ##   простого камня (меняются с ней местами).
 ## Случайность хода — по зерну уровня и номеру фигуры: повтор партии даёт тот же рост и полёт.
+## 0.25: угли (EMBER) и гейзеры (GEYSER) Главы 3 — правила в scripts/obstacles3.gd; удар, ход и раскладка — отсюда.
 
 const EMPTY := -1
 const STONE := 7
@@ -38,7 +39,10 @@ const ICE_GEM := 16
 const ICE_GEM_CRACK := 17
 const VINE := 18
 const FIREFLY := 19
-const ALL := [CHAIN, CHAIN_GEM, ICE, ICE_CRACK, ICE_GEM, ICE_GEM_CRACK, VINE, FIREFLY]
+const EMBER := 20         # 0.25: уголёк (scripts/obstacles3.gd)
+const GEYSER := 21        # 0.25: гейзер
+const ALL := [CHAIN, CHAIN_GEM, ICE, ICE_CRACK, ICE_GEM, ICE_GEM_CRACK, VINE, FIREFLY, EMBER, GEYSER]
+const Ob3 := preload("res://scripts/obstacles3.gd")
 ## Кристаллы в зачёт цели «освободи кристаллы» (простые и под цепью / во льду)
 const GEMS := [CRYSTAL, CHAIN_GEM, ICE_GEM, ICE_GEM_CRACK]
 const GOAL_FF := "fireflies"
@@ -47,7 +51,8 @@ const FF_EVERY := 4       # светлячки перелетают раз в 4 
 const VINE_TOP := 4       # лоза не растёт выше 4-го ряда сверху (там появляются фигуры)
 const FF_SCORE := 250     # очков за светлячка
 ## Поля строки уровня (для раскладки и документации)
-const FIELDS := ["chain", "chain_s", "ice", "ice_gem", "vine", "vine_every", "ff", "ff_every", "ff_need", "put"]
+const FIELDS := ["chain", "chain_s", "ice", "ice_gem", "vine", "vine_every", "ff", "ff_every", "ff_need", "put",
+	"ember", "ember_every", "geyser", "gey_every"]
 
 
 static func is_gem(v: int) -> bool:
@@ -59,7 +64,7 @@ static func wanted(p: Dictionary) -> bool:
 	for k in FIELDS:
 		if p.has(k):
 			return true
-	return str(p.get("goal", "")) == GOAL_FF
+	return str(p.get("goal", "")) == GOAL_FF or str(p.get("goal", "")) == Ob3.GOAL_EMBERS
 
 
 ## Что станет с клеткой v после удара: новое значение (клетка остаётся) или EMPTY (исчезает).
@@ -95,9 +100,10 @@ static func zone(bombs: Array, cols: int, rows: int) -> Dictionary:
 ## Возвращает {"keep": {индекс: новое значение} — клетки, что останутся после очистки (Obstacles.restore),
 ## "gems": освобождено кристаллов под цепью / во льду (простые кристаллы считает Specials.tally),
 ## "ff": поймано светлячков, "vine_cut": задета лоза (удар по ней или рядом), "cracked": расколото льда,
-## "broken": порвано цепей}.
+## "broken": порвано цепей; 0.25: "ember": потушено углей, "ember_cool": задет уголёк (удар по нему или рядом —
+## огонь в этот ход не пойдёт), "geyser": засыпано гейзеров}.
 static func process(board, rows_list: Array, blast_cells: Array, bombs: Array, cascade: bool, cols: int, rows: int) -> Dictionary:
-	var res := {"keep": {}, "gems": 0, "ff": 0, "vine_cut": false, "cracked": 0, "broken": 0}
+	var res := {"keep": {}, "gems": 0, "ff": 0, "vine_cut": false, "cracked": 0, "broken": 0, "ember": 0, "ember_cool": false, "geyser": 0}
 	var hit: Array = []
 	for y in rows_list:
 		for x in cols:
@@ -111,6 +117,8 @@ static func process(board, rows_list: Array, blast_cells: Array, bombs: Array, c
 		var v: int = board[i]
 		if v == VINE or (not res.vine_cut and _near_vine(board, i, cols, rows)):
 			res.vine_cut = true
+		if v == EMBER or (not res.ember_cool and Ob3.near_ember(board, i, cols, rows)):
+			res.ember_cool = true
 		if not ALL.has(v):
 			continue
 		var nv := after_hit(v, cascade, blasted.has(i) or z.has(i))
@@ -125,6 +133,10 @@ static func process(board, rows_list: Array, blast_cells: Array, bombs: Array, c
 			res.gems += 1
 		elif v == FIREFLY:
 			res.ff += 1
+		elif v == EMBER:
+			res.ember += 1
+		elif v == GEYSER:
+			res.geyser += 1
 		if v == CHAIN or v == CHAIN_GEM:
 			res.broken += 1
 	return res
@@ -186,7 +198,7 @@ static func seed_of(p: Dictionary) -> int:
 ##         "chain", "ice" (на камне — камень, на кристалле — кристалл), "vine", "ff", "stone", "gem".
 ## Возвращает {"chain", "ice", "vine", "ff"} — сколько поставлено.
 static func place(board: Array, p: Dictionary, cols: int, rows: int) -> Dictionary:
-	var res := {"chain": 0, "ice": 0, "vine": 0, "ff": 0}
+	var res := {"chain": 0, "ice": 0, "vine": 0, "ff": 0, "ember": 0, "geyser": 0}
 	if not wanted(p):
 		return res
 	var sr := RandomNumberGenerator.new()
@@ -237,6 +249,11 @@ static func place(board: Array, p: Dictionary, cols: int, rows: int) -> Dictiona
 	for n in mini(clampi(int(p.get("ice", 0)), 0, 16), stones.size()):
 		board[stones.pop_back()] = ICE
 		res.ice += 1
+	# 0.25: угли и гейзеры — своим генератором (scripts/obstacles3.gd) после прежней раскладки; на уровнях без
+	# них ничего не делает (раскладки Глав 1–2 прежние). Точные клетки put — как и раньше, в самом конце.
+	var r3 := Ob3.place(board, p, cols, rows)
+	res.ember = r3.ember
+	res.geyser = r3.geyser
 	for e in p.get("put", []):
 		if not (e is Array) or e.size() < 3:
 			continue
@@ -263,6 +280,12 @@ static func place(board: Array, p: Dictionary, cols: int, rows: int) -> Dictiona
 				board[i] = STONE
 			"gem":
 				board[i] = CRYSTAL
+			"ember":
+				board[i] = EMBER
+				res.ember += 1
+			"geyser":
+				board[i] = GEYSER
+				res.geyser += 1
 	return res
 
 
@@ -277,8 +300,9 @@ static func _shuffle(a: Array, lr: RandomNumberGenerator) -> void:
 # ---------- Ход: лоза и светлячки ----------
 
 ## Ход препятствий после фигуры номер turn_no. st — {"vine_every", "vine_timer", "vine_cut", "ff_every", "ff_timer"}
-## (меняется на месте: таймеры). Поле меняется на месте. Возвращает {"grew": индекс новой клетки лозы или -1,
-## "flew": [[откуда, куда], ...] — перелёты светлячков}.
+## (меняется на месте: таймеры; 0.25: и поля Ob3.new_state — угли и гейзеры). Поле меняется на месте.
+## Возвращает {"grew": индекс новой клетки лозы или -1, "flew": [[откуда, куда], ...] — перелёты светлячков;
+## 0.25: "spread", "erupt", "lifted" — см. Ob3.turn}.
 static func turn(board, ids, st: Dictionary, cols: int, rows: int, seed_v: int, turn_no: int) -> Dictionary:
 	var res := {"grew": -1, "flew": []}
 	var r := RandomNumberGenerator.new()
@@ -315,6 +339,9 @@ static func turn(board, ids, st: Dictionary, cols: int, rows: int, seed_v: int, 
 				board[i] = STONE
 				moved[j] = true
 				res.flew.append([i, j])
+	# 0.25: угли разгораются, гейзеры извергаются (scripts/obstacles3.gd; поля st — Ob3.new_state)
+	var r3 := Ob3.turn(board, ids, st, cols, rows, r)
+	res.merge(r3)
 	return res
 
 

@@ -48,6 +48,12 @@ func info(g) -> Dictionary:
 			return measure(g.goal, int(g.ff_need) - int(g.ff_got), int(g.ff_need))
 		Guardian.GOAL:  # 0.23: здоровье стража
 			return measure(g.goal, int(g.guard.get("hp", 0)), int(g.guard.get("max", 1)))
+		Specials.GOAL_EMBERS:  # 0.25: угли (их бывает больше, чем на старте, — огонь перекидывается)
+			var left := 0
+			for v in g.board:
+				if v == 20:  # Obstacles.EMBER
+					left += 1
+			return measure(g.goal, left, left + int(g.ob3.get("ember_out", 0)))  # всего = потушено + осталось
 	return measure(Specials.GOAL_CRYSTALS, g.crystals_left, g.crystals_total)
 
 
@@ -72,6 +78,8 @@ static func headline(inf: Dictionary) -> String:
 			return I18n.t("near_ff") % [n, I18n.forms("near_ff_forms", n)]
 		Guardian.GOAL:
 			return I18n.t("near_guard") % [n, I18n.forms("near_hit_forms", n)]
+		Specials.GOAL_EMBERS:
+			return I18n.t("near_ember") % [n, I18n.forms("near_ember_forms", n)]
 	return I18n.t("near_crystals") % [n, I18n.forms("near_crystal_forms", n)]
 
 

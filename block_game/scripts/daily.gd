@@ -161,7 +161,7 @@ func _mark(d: int, bit: int) -> void:
 static func met(upto: int) -> Dictionary:
 	var m := {}
 	for k in range(1, mini(upto, Levels.count()) + 1):
-		var p: Dictionary = Levels.LEVELS[k - 1] if k <= Levels.LEVELS.size() else LevelsCh2.LEVELS[k - Levels.LEVELS.size() - 1]
+		var p: Dictionary = Levels.row(k)  # 0.25: и Глава 3
 		var gl := str(p.get("goal", ""))
 		if gl == "pet":
 			m.pet = true

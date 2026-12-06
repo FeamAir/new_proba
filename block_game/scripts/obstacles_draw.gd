@@ -7,6 +7,7 @@ extends RefCounted
 ## Объект (game.gd obst_fx) хранит только анимации: перелёт светлячка, рост лозы, осколки льда и звенья цепи.
 
 const Obstacles := preload("res://scripts/obstacles.gd")
+const Ob3Draw := preload("res://scripts/obstacles3_draw.gd")  # 0.25: угли и гейзеры
 const I18n := preload("res://scripts/i18n.gd")
 
 const STEEL := Color("#C9D3E6")
@@ -92,6 +93,8 @@ static func draw_cell(g, p: Vector2, s: float, v: int, fx = null, idx := -1) -> 
 				var cell := Vector2(idx % cols, idx / cols)
 				at = p + (fx.ff_at(cell) - cell) * s
 			draw_firefly(g, at + Vector2(s, s) / 2.0, s, g.t_total + p.x * 0.01)
+		Obstacles.EMBER, Obstacles.GEYSER:  # 0.25
+			Ob3Draw.draw_cell(g, p, s, v, fx, idx)
 
 
 ## Две цепи крест-накрест и маленький замочек внизу. Звенья чередуются: «плашмя» (кольцо-овал)
@@ -248,10 +251,15 @@ static func ff_icon(g, c: Vector2, s: float) -> void:
 
 
 ## Ключ подсказки (i18n tip_*) для первого препятствия на поле: цепи, лёд, лоза, светлячки ("" — нет).
+## 0.25: угли и гейзеры Главы 3 — первыми (их правила новые для игрока).
 static func tip_of(board) -> String:
 	var has := {}
 	for v in board:
 		has[v] = true
+	if has.has(Obstacles.GEYSER):
+		return "tip_geyser"
+	if has.has(Obstacles.EMBER):
+		return "tip_ember"
 	if has.has(Obstacles.CHAIN) or has.has(Obstacles.CHAIN_GEM):
 		return "tip_chain"
 	if has.has(Obstacles.ICE) or has.has(Obstacles.ICE_GEM):
@@ -270,7 +278,7 @@ static func draw_tip(g) -> void:
 		return
 	var bp: Vector2 = g.board_pos
 	var r := Rect2(bp.x + 10, bp.y + 10, g.COLS * g.CELL - 20, 64)
-	g._rbox(r.grow(3), Color(FF_GLOW if key == "tip_ff" else ICE_COL, 0.35), 20)
+	g._rbox(r.grow(3), Color(FF_GLOW if key == "tip_ff" else (Ob3Draw.EMBER_GLOW if key == "tip_ember" else ICE_COL), 0.35), 20)
 	g._rbox(r, Color(0.1, 0.06, 0.2, 0.94), 18)
 	var ic := r.position + Vector2(36, 32)
 	match key:
@@ -282,6 +290,10 @@ static func draw_tip(g) -> void:
 			draw_vine(g, ic - Vector2(24, 24), 48)
 		"tip_ff":
 			draw_firefly(g, ic, 48, g.t_total)
+		"tip_ember":
+			Ob3Draw.ember_icon(g, ic, 48)
+		"tip_geyser":
+			Ob3Draw.geyser_icon(g, ic, 48)
 	var txt := I18n.t(key)
 	var fs: int = g.screens.fit_size(txt, r.size.x - 84, 26) if g.screens else 22
 	g.draw_string(g.font, Vector2(r.position.x + 70, r.get_center().y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80, fs, g.TEXT)
@@ -298,6 +310,8 @@ static func color_of(v: int) -> Color:
 			return VINE_COL
 		Obstacles.FIREFLY:
 			return FF_GLOW
+		Obstacles.EMBER, Obstacles.GEYSER:
+			return Ob3Draw.color_of(v)
 	return Color("#4A3B6B")
 
 

@@ -38,12 +38,14 @@ const VETERAN_CAP := 2000
 ## Самоцветы главы 1 — цвета залов (Meta.HALLS 1–10)
 const GEMS_1 := [Color("#B46CFF"), Color("#3DDC97"), Color("#FF7A3D"), Color("#7FE3FF"), Color("#FF4D6D"),
 	Color("#4D7CFF"), Color("#FFB547"), Color("#D8E2FF"), Color("#C6F04A"), Color("#FF8AD8")]
-## Самоцветы следующих глав: свой набор цветов на главу (по кругу; глава 2 — «морские» тона)
+## Самоцветы следующих глав: свой набор цветов на главу (по кругу; глава 2 — «морские» тона;
+## 0.25: глава 3 «Огненные недра» — огненные тона залов: уголь, жар, пар, гейзер, пепел, лава, обсидиан, искры,
+## котёл, сердце вулкана — соседние залы заметно отличаются)
 const GEMS_MORE := [
 	[Color("#2EC4B6"), Color("#7AE7C7"), Color("#3A86FF"), Color("#9BF6FF"), Color("#00B4D8"),
 		Color("#B8F2E6"), Color("#5E60CE"), Color("#48BFE3"), Color("#80FFDB"), Color("#C77DFF")],
-	[Color("#FF595E"), Color("#FFCA3A"), Color("#8AC926"), Color("#1982C4"), Color("#6A4C93"),
-		Color("#FF924C"), Color("#C5CA30"), Color("#52A675"), Color("#4267AC"), Color("#B5A6C9")],
+	[Color("#FF7A2F"), Color("#E0483A"), Color("#8FDDF0"), Color("#3FC1C9"), Color("#A58FC4"),
+		Color("#FFB020"), Color("#6C6FB8"), Color("#FFE15A"), Color("#FF4F86"), Color("#FF3D1F")],
 ]
 ## Металл короны главы (по кругу): золото, серебро-лёд, розовое золото, бронза, платина
 const CROWN_METALS := [Color("#FFC94A"), Color("#CFE3FF"), Color("#F2A07B"), Color("#D9A066"), Color("#E6E6F0")]
@@ -56,7 +58,7 @@ static var content_override := -1
 
 ## Сколько уровней с готовой раскладкой (сквозная нумерация 1..N)
 static func content_levels() -> int:
-	return content_override if content_override >= 0 else Levels.count()  # 0.22: Глава 1 (LEVELS) + Глава 2 (levels_ch2.gd)
+	return content_override if content_override >= 0 else Levels.count()  # 0.22: Глава 1 (LEVELS) + Глава 2 (levels_ch2.gd); 0.25: + Глава 3 (levels_ch3.gd)
 
 
 ## Последний уровень, в который можно играть

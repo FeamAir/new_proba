@@ -16,6 +16,7 @@ const ObstaclesDraw := preload("res://scripts/obstacles_draw.gd")
 const StarGoal := preload("res://scripts/star_goal.gd")
 const Chapters := preload("res://scripts/chapters.gd")
 const RiseUI := preload("res://scripts/rise_ui.gd")  # 0.23: значок «Растущего камня»
+const Ob3Draw := preload("res://scripts/obstacles3_draw.gd")  # 0.25: значки углей и гейзера
 
 const PANEL := Color("#21143F")
 
@@ -135,6 +136,15 @@ func rise_text(p: Dictionary) -> String:
 	return I18n.t("pre_rise") if int(p.get("rise", 0)) > 0 else ""
 
 
+## 0.25: ключ строки о новом препятствии Главы 3 ("pre_geyser" / "pre_ember"; "" — их нет на уровне).
+static func obst_key(p: Dictionary) -> String:
+	if int(p.get("geyser", 0)) > 0:
+		return "pre_geyser"
+	if int(p.get("ember", 0)) > 0:
+		return "pre_ember"
+	return ""
+
+
 func draw() -> void:
 	rects.clear()
 	var L := layout()
@@ -162,6 +172,8 @@ func draw() -> void:
 			SpecialsDraw.chest_icon(c, ic, 74)
 		Specials.GOAL_FF:
 			ObstaclesDraw.ff_icon(c, ic, 70)
+		Specials.GOAL_EMBERS:
+			Ob3Draw.ember_icon(c, ic, 70)
 		_:
 			c.crystal_icon(ic, 64)
 	c.text(gb.position + Vector2(156, 44), I18n.t("pre_goal"), 22, c.DIM)
@@ -172,6 +184,18 @@ func draw() -> void:
 		var rx: float = gb.end.x - 22 - rw
 		RiseUI.icon(c, Vector2(rx - 24, gb.position.y + 36), 13.0)
 		c.text(Vector2(rx, gb.position.y + 44), rt, rfs, RiseUI.RED)
+	elif obst_key(p) != "":  # 0.25: угли / гейзер — справа от «Цель», со значком (подъём важнее — он показан выше)
+		var ok := obst_key(p)
+		var ot := I18n.t(ok)
+		var ofs: int = c.fit(ot, 330, 22)
+		var ow: float = c.font.get_string_size(ot, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
+		var ox: float = gb.end.x - 22 - ow
+		var oc := Vector2(ox - 24, gb.position.y + 36)
+		if ok == "pre_geyser":
+			Ob3Draw.geyser_icon(c, oc, 30.0)
+		else:
+			Ob3Draw.ember_icon(c, oc, 30.0)
+		c.text(Vector2(ox, gb.position.y + 44), ot, ofs, Ob3Draw.EMBER_GLOW if ok == "pre_ember" else Ob3Draw.STEAM)
 	var gt := goal_text(p)
 	c.draw_multiline_string(c.font, gb.position + Vector2(156, 82), gt, HORIZONTAL_ALIGNMENT_LEFT, 420, c.fit(gt, 820, 30), 2, c.TEXT)
 	var lim := StarGoal.limit(int(p.get("par", 10)), 3)

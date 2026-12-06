@@ -21,17 +21,23 @@ extends RefCounted
 ##         pow рядов камня с двумя дырами (всё поле вверх; если верхний ряд занят — поражение, как в «Бесконечных глубинах»);
 ##   vine: sprouts — «Побеги»: ростки лозы на верх трёх соседних колонок (лоза растёт по правилам obstacles.gd);
 ##         frost — «Иней»: верхние клетки стопки (3 + 2 × (pow − 1)) становятся льдом (кристалл — кристаллом во льду).
+##   golem (0.25, Глава 3 «Огненные недра», «Магмовый голем»):
+##         embers — «Искры»: угольки на верх трёх соседних колонок (по pow; дальше разгораются по правилам
+##         scripts/obstacles3.gd, потушенный уголёк бьёт голема как светлячок);
+##         erupt — «Извержение»: три соседние колонки поднимаются снизу на pow клеток (снизу встаёт камень — как
+##         извержение гейзера, Ob3.lift: не закрывает ряд сам, не поднимает в верхние ряды, ничего не повисает).
 ## Состояние боя — словарь game.gd guard (простые значения), «Совиное время» снимает и возвращает его вместе с полем.
 ## Старые сохранения: пройденные уровни 10, 20, … остаются пройденными (бой — только при новой игре уровня).
 
 const Obstacles := preload("res://scripts/obstacles.gd")
+const Ob3 := preload("res://scripts/obstacles3.gd")  # 0.25: угли и подъём колонки
 const I18n := preload("res://scripts/i18n.gd")
 
 const GOAL := "guardian"
 const HALL := 10
 ## Страж каждой главы (по порядку глав). Новая глава — новый страж здесь и рисунок в guardian_draw.gd.
-const BY_CHAPTER := ["crab", "vine"]
-const ATTACKS := {"crab": ["rocks", "wall"], "vine": ["sprouts", "frost"]}
+const BY_CHAPTER := ["crab", "vine", "golem"]
+const ATTACKS := {"crab": ["rocks", "wall"], "vine": ["sprouts", "frost"], "golem": ["embers", "erupt"]}
 const WARN := 2            # за сколько фигур до удара видна цель
 const BOMB_DMG := 2
 const GEM_DMG := 1
@@ -51,6 +57,9 @@ const TUNE := {
 	60: [24, 4, 3, 18, 1], 70: [25, 5, 3, 15, 2], 80: [26, 5, 3, 21, 2], 90: [27, 4, 3, 22, 1], 100: [28, 4, 3, 20, 1],
 	110: [26, 3, 3, 22, 2], 120: [31, 3, 3, 25, 2], 130: [30, 3, 3, 25, 2], 140: [28, 3, 3, 18, 2], 150: [25, 5, 3, 27, 1],
 	160: [26, 5, 3, 23, 2], 170: [27, 4, 3, 25, 1], 180: [28, 5, 3, 19, 2], 190: [29, 4, 3, 28, 1], 200: [30, 5, 3, 32, 1],
+	# 0.25: Глава 3 — «Магмовый голем» (подбор — docs/chapter3_0_25.md)
+	210: [32, 3, 3, 15, 2], 220: [36, 3, 3, 16, 2], 230: [29, 3, 3, 17, 2], 240: [30, 3, 3, 17, 2], 250: [34, 3, 3, 16, 2],
+	260: [37, 3, 3, 21, 2], 270: [31, 3, 3, 13, 2], 280: [30, 3, 3, 12, 2], 290: [32, 3, 3, 13, 2], 300: [32, 3, 3, 16, 2],
 }
 
 
@@ -215,7 +224,7 @@ static func arm(g) -> void:
 	var list: Array = ATTACKS.get(st.id, ["rocks"])
 	for k in list.size():
 		var kind: String = list[(int(st.n) + k) % list.size()]
-		var tgt := targets(g.board, kind, g.COLS, g.ROWS, _rng(st, k), int(st.get("pow", 1)))
+		var tgt := targets(g.board, kind, g.COLS, g.ROWS, _rng(st, k), int(st.get("pow", 1)), g.piece_ids)
 		if kind != "wall" and tgt.is_empty():
 			continue
 		st.kind = kind
@@ -252,9 +261,18 @@ static func freezable(v: int) -> bool:
 
 
 ## Цель удара kind на поле: rocks/sprouts — колонки (DROP_N соседних), wall — [] (нижний ряд), frost — клетки.
-static func targets(board, kind: String, cols: int, rows: int, r: RandomNumberGenerator, pw := 1) -> Array:
+static func targets(board, kind: String, cols: int, rows: int, r: RandomNumberGenerator, pw := 1, ids = null) -> Array:
 	match kind:
-		"rocks", "sprouts":
+		"erupt":  # 0.25: три соседние колонки, которые можно поднять снизу pw раз
+			var ok_x: Array = []
+			for x in cols - DROP_N + 1:
+				if erupt_ok(board, [x, x + 1, x + 2], pw, cols, rows, ids):
+					ok_x.append(x)
+			if ok_x.is_empty():
+				return []
+			var e0: int = ok_x[r.randi_range(0, ok_x.size() - 1)]
+			return [e0, e0 + 1, e0 + 2]
+		"rocks", "sprouts", "embers":
 			var pairs: Array = []
 			for x in cols - DROP_N + 1:
 				var ok := true
@@ -304,6 +322,22 @@ static func drop_cells(board, tgt: Array, pw: int, cols: int, rows: int) -> Arra
 	return out
 
 
+## 0.25: «Извержение» по колонкам xs силы pw возможно (каждая колонка поднимается pw раз, Ob3.lift)?
+static func erupt_ok(board, xs: Array, pw: int, cols: int, rows: int, ids = null) -> bool:
+	var b: Array = Array(board).duplicate()
+	var d: Array = []
+	if ids != null:
+		d = Array(ids).duplicate()
+	else:
+		d.resize(b.size())
+		d.fill(0)
+	for k in maxi(1, pw):
+		for x in xs:
+			if not Ob3.lift(b, d, int(x), rows - 1, cols, rows):
+				return false
+	return true
+
+
 ## Ряд «Толчка» номер k: камень с двумя дырами.
 static func wall_row(st: Dictionary, cols: int, k := 0) -> Array:
 	var r := _rng(st, 7 + k)
@@ -324,9 +358,9 @@ static func strike(g) -> bool:
 	var rows: int = g.ROWS
 	var done: Array = []
 	match str(st.kind):
-		"rocks", "sprouts":
+		"rocks", "sprouts", "embers":
 			for i in drop_cells(g.board, st.tgt, int(st.get("pow", 1)), cols, rows):
-				g.board[i] = Obstacles.STONE if st.kind == "rocks" else Obstacles.VINE
+				g.board[i] = Obstacles.STONE if st.kind == "rocks" else (Obstacles.VINE if st.kind == "sprouts" else Obstacles.EMBER)
 				g.piece_ids[i] = 0
 				done.append(i)
 		"frost":
@@ -337,6 +371,11 @@ static func strike(g) -> bool:
 				g.board[int(i)] = Obstacles.ICE_GEM if v == Obstacles.CRYSTAL else Obstacles.ICE
 				g.piece_ids[int(i)] = 0
 				done.append(int(i))
+		"erupt":  # 0.25: колонки поднимаются снизу; колонку, которую уже нельзя поднять, удар пропускает
+			for k in int(st.get("pow", 1)):
+				for x in st.tgt:
+					if Ob3.lift(g.board, g.piece_ids, int(x), rows - 1, cols, rows):
+						done.append((rows - 1) * cols + int(x))
 		"wall":
 			for k in int(st.get("pow", 1)):
 				for x in cols:

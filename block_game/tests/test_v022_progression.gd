@@ -111,8 +111,8 @@ func _step(gm, secs: float) -> void:
 func _test_chapters() -> void:
 	print("— главы: нумерация и «скоро»")
 	Chapters.content_override = -1
-	check(Chapters.content_levels() == 200 and Chapters.last_level() == 200 and Chapters.count() == 2 and Chapters.is_available(2), "0.22: готовы две главы — уровни 1–200 (Глава 2 — scripts/levels_ch2.gd)")
-	check(Chapters.playable(101) and Chapters.playable(200) and not Chapters.playable(201) and Chapters.is_content_end(201) and not Chapters.is_content_end(200), "по умолчанию играть можно до 200-го, конец — после 200")
+	check(Chapters.content_levels() == 300 and Chapters.last_level() == 300 and Chapters.count() == 3 and Chapters.is_available(3), "0.25: готовы три главы — уровни 1–300 (Глава 2 — levels_ch2.gd, Глава 3 — levels_ch3.gd)")
+	check(Chapters.playable(201) and Chapters.playable(300) and not Chapters.playable(301) and Chapters.is_content_end(301) and not Chapters.is_content_end(300), "по умолчанию играть можно до 300-го, конец — после 300")
 	# как было, когда готова только глава 1 (уровни 1–100)
 	Chapters.content_override = 100
 	check(Chapters.content_levels() == 100 and Chapters.last_level() == 100 and Chapters.count() == 1, "готова одна глава: уровни 1–100")
@@ -330,6 +330,7 @@ func _test_migrate_57(gm) -> void:
 func _test_content_end(gm) -> void:
 	print("— конец готовых уровней: «Новая глава скоро» (0.22: готовы главы 1–2, конец — после 200)")
 	_fresh(gm)
+	Chapters.content_override = 200  # 0.25: как в 0.22–0.24 (готовы главы 1–2); Глава 3 «появляется» ниже
 	gm.meta.set_hero("owl")
 	# 0.22: игрок, пришедший к концу главы 1, продолжает главой 2 (уровень 101 — её первый уровень)
 	gm.max_level = 101
@@ -476,7 +477,7 @@ func _test_shelf_rooms() -> void:
 			_drop(r)
 			continue
 		check(sh.has_trophy(1) and sh.visible_gems(1) == 5 and not sh.has_trophy(2), "%s: корона главы 1 с 5 самоцветами, дальше силуэты" % kind)
-		check(sh.labels[1].text == "Кристальная пещера" and sh.labels[2].text == "2" and sh.labels[3].text == "Скоро", "%s: таблички — «Кристальная пещера», глава 2 (готова, 0.22) — номер, глава 3 — «Скоро»" % kind)
+		check(sh.labels[1].text == "Кристальная пещера" and sh.labels[2].text == "2" and sh.labels[3].text == "3" and sh.labels[4].text == "Скоро", "%s: таблички — «Кристальная пещера», главы 2 и 3 (готовы, 0.22/0.25) — номер, глава 4 — «Скоро»" % kind)
 		check(sh.gem_node(5) != null and sh.gem_node(6) == null, "%s: самоцвет 5 в гнезде, гнездо 6 пустое" % kind)
 		check(sh.medal == null, "%s: не ветеран — без медали" % kind)
 		# новый самоцвет «вскакивает» в гнездо

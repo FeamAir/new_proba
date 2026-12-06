@@ -78,6 +78,10 @@ extends SceneTree
 ## безопасную высоту на ряд ниже (на два, когда до подъёма Rise.WARN фигуры) и перед самым подъёмом не оставляет
 ## блоков в верхнем ряду (иначе поражение). Подбор: --set=rise:N (rise_gem:0 — ряды без кристаллов); --rpad=a,b — на сколько
 ## рядов ниже держать безопасную высоту всегда и перед подъёмом (по умолчанию 1,1; на победы почти не влияет).
+## 0.25: угли и гейзеры Главы 3 (scripts/obstacles3.gd) — робот разыгрывает их через Specials.resolve (уголёк тушится,
+## гейзер засыпается любым ударом); огонь и извержения делает игра после фигуры. Оценка хода: цель "embers" — потушенные
+## угли (как кристаллы, W_GOAL) и заполненность их рядов, победа — когда на поле не осталось углей; гейзер на поле —
+## штраф W_GEYSER (робот старается его засыпать).
 ## Прогресс игрока (user://save.cfg) сохраняется до прогона и возвращается после (при одновременных
 ## прогонах и при прерывании — проверьте сохранение сами: победа робота записывает save.cfg).
 
@@ -117,6 +121,7 @@ const W_VINE := 30.0     # 0.22: за каждую клетку лозы на п
 const W_VINE_CUT := 40.0 # 0.22: ход задел лозу — в этот ход она не вырастет
 const W_DMG := 250.0     # 0.23: за единицу урона стражу зала
 const W_BREAK := 400.0   # 0.23: ход сбивает подготовленный удар стража
+const W_GEYSER := 60.0   # 0.25: за каждый гейзер на поле
 
 var look := false
 var tuck := false
@@ -440,7 +445,7 @@ func _trace_board() -> void:
 		for x in COLS:
 			var v: int = G.board[y * COLS + x]
 			s += "." if v == EMPTY else ("K" if v == G.PET else ("#" if v == G.STONE else ("*" if v == CRYSTAL else ("B" if v == G.BOMB else
-				({12: "c", 13: "C", 14: "i", 15: "j", 16: "I", 17: "J", 18: "V", 19: "F"}.get(v, str(v)) if v >= 12 else str(v))))))
+				({12: "c", 13: "C", 14: "i", 15: "j", 16: "I", 17: "J", 18: "V", 19: "F", 20: "E", 21: "G"}.get(v, str(v)) if v >= 12 else str(v))))))
 		s += ">" if (G.pet_side > 0 and y == G.pet_door) else "|"
 		print(s)
 
@@ -519,7 +524,7 @@ func _make(b: PackedInt32Array, ids: PackedInt32Array, t: int, cells: Array, r: 
 			nids[y * COLS + c.x + p.x] = new_id
 	var sim := _resolve(nb, nids)
 	var out := {"rot": r, "x": ox, "tx": slide.x, "ty": rest_y, "board": nb, "ids": nids, "crystals": sim.crystals, "lines": sim.lines,
-		"chain": sim.chain, "chest": sim.chest, "ff": sim.ff, "vine_cut": sim.vine_cut, "dmg": sim.dmg, "top_out": top_out, "home": false, "home_in": -1, "pet_cost": 0.0}
+		"chain": sim.chain, "chest": sim.chest, "ff": sim.ff, "ember": sim.ember, "vine_cut": sim.vine_cut, "dmg": sim.dmg, "top_out": top_out, "home": false, "home_in": -1, "pet_cost": 0.0}
 	if G.goal == "pet" and not top_out:
 		# 0.21: после фигуры и каскадов кротёнок шагает (PetWalk), затем прогноз: дойдёт ли он сам до норки
 		# за оставшиеся фигуры и насколько близко подойдёт (колонки до стены + ряды до ряда норки)
@@ -567,7 +572,10 @@ func _features(b: PackedInt32Array) -> float:
 	var crow := 0
 	# 0.18: «ряды цели» — с кристаллами (обычная цель), с тайником, под кротёнком
 	var target: int = CRYSTAL if G.goal == "crystals" else (G.CHEST if G.goal == "chest" else (Obstacles.FIREFLY if G.goal == Obstacles.GOAL_FF else -2))
+	if G.goal == Specials.GOAL_EMBERS:  # 0.25: ряды с угольками
+		target = Obstacles.EMBER
 	var vines := 0
+	var geysers := 0
 	for y in ROWS:
 		var has_c := false
 		var filled := 0
@@ -575,13 +583,15 @@ func _features(b: PackedInt32Array) -> float:
 			var v: int = b[y * COLS + x]
 			if v == Obstacles.VINE:
 				vines += 1
+			elif v == Obstacles.GEYSER:
+				geysers += 1
 			if v == target or (target == CRYSTAL and Obstacles.is_gem(v)):  # 0.22: и кристаллы в цепях / во льду
 				has_c = true
 			if v != EMPTY:
 				filled += 1
 		if has_c:
 			crow += filled * filled
-	return -W_HOLE * holes - W_HEIGHT * agg - W_BUMP * bump - W_TOP * top_pen * top_pen + W_CROW * crow - W_VINE * vines
+	return -W_HOLE * holes - W_HEIGHT * agg - W_BUMP * bump - W_TOP * top_pen * top_pen + W_CROW * crow - W_VINE * vines - W_GEYSER * geysers
 
 
 func _score(p: Dictionary) -> float:
@@ -606,6 +616,8 @@ func _gain(p: Dictionary) -> float:
 			return W_SIDE * p.crystals + W_GOAL * p.chest
 		Obstacles.GOAL_FF:  # 0.22: светлячок — как кристалл
 			return W_SIDE * p.crystals + W_GOAL * p.ff
+		Specials.GOAL_EMBERS:  # 0.25: потушенный уголёк — как кристалл
+			return W_SIDE * p.crystals + W_GOAL * p.ember
 		Endless.GOAL:  # 0.22: в забеге важно выжить — кристаллы и светлячки только очки
 			return W_SIDE * (p.crystals + p.ff)
 		Guardian.GOAL:  # 0.23: урон стражу; сбить подготовленный удар — ещё лучше
@@ -625,6 +637,8 @@ func _wins(p: Dictionary) -> bool:
 			return G.chest_left - p.chest <= 0
 		Obstacles.GOAL_FF:
 			return G.ff_got + p.ff >= G.ff_need
+		Specials.GOAL_EMBERS:
+			return Obstacles.count(p.board, Obstacles.EMBER) == 0
 		Endless.GOAL:
 			return false
 		Guardian.GOAL:

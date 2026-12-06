@@ -1,6 +1,6 @@
 extends SceneTree
 ## Тесты 0.22: Глава 2 — уровни 101–200 (scripts/levels_ch2.gd, генератор tools/ch2_levels.py):
-##   levels.gd берёт 101–200 из LevelsCh2, после 200-го — по кругу 195–200;
+##   levels.gd берёт 101–200 из LevelsCh2 (0.25: дальше — Глава 3, tests/test_v025_chapter3.gd; по кругу — 295–300);
 ##   все 100 уровней запускаются, поля и препятствия допустимы, раскладка повторяется (детерминизм),
 ##   цель уровня не «сваливается» в кристаллы, препятствий на поле столько, сколько в строке;
 ##   поле не переполнено на старте; разнообразие: в каждом зале несколько целей, тема зала (цепи → лёд → лоза →
@@ -102,7 +102,7 @@ func count(v: int) -> int:
 
 func _test_lookup() -> void:
 	print("— Глава 2 в levels.gd")
-	check(LevelsCh2.COUNT == 100 and LevelsCh2.LEVELS.size() == 100 and Levels.count() == 200, "в Главе 2 100 уровней, всего готово 200")
+	check(LevelsCh2.COUNT == 100 and LevelsCh2.LEVELS.size() == 100 and Levels.count() >= 200, "в Главе 2 100 уровней, всего готово не меньше 200 (0.25: с Главой 3 — 300)")
 	check(LevelsCh2.HALL_THEMES.size() == 10, "у каждого из 10 залов есть тема")
 	var same := true
 	for i in range(1, 101):
@@ -115,10 +115,11 @@ func _test_lookup() -> void:
 			same = false
 	check(same, "Levels.params(100 + i) = строка LevelsCh2.def(i) (+ скорость), LevelsCh2.params(i) — то же")
 	var cyc := true
-	for n in range(201, 213):
-		if Levels.params(n).seed != Levels.params(195 + (n - 201) % 6).seed:
+	var last := Levels.count()
+	for n in range(last + 1, last + 13):
+		if Levels.params(n).seed != Levels.params(last - 5 + (n - last - 1) % 6).seed:
 			cyc = false
-	check(cyc, "после 200-го — по кругу раскладки 195–200")
+	check(cyc, "после последнего готового уровня (0.25: 300-го) — по кругу раскладки шести последних")
 	var d: Dictionary = LevelsCh2.def(1)
 	d.rows = 99
 	check(int(LevelsCh2.def(1).rows) != 99, "def() отдаёт копию — таблицу не испортить")

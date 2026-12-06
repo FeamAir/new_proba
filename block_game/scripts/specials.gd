@@ -31,8 +31,8 @@ const CHEST := 11
 ## Номер «фигуры» у клеток тайника (держатся вместе). Игровые фигуры нумеруются с 1, робот — с 1000000.
 const CHEST_ID := 900000
 ## Отдельные клетки (падают поодиночке): камень, кристалл, бомба, кротёнок;
-## 0.22: и препятствия (scripts/obstacles.gd: 12 — камень в цепях … 19 — светлячок).
-const LOOSE := [STONE, CRYSTAL, BOMB, PET, 12, 13, 14, 15, 16, 17, 18, 19]
+## 0.22: и препятствия (scripts/obstacles.gd: 12 — камень в цепях … 19 — светлячок); 0.25: 20 — уголёк, 21 — гейзер.
+const LOOSE := [STONE, CRYSTAL, BOMB, PET, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
 const CHEST_MIN := 3
 const CHEST_MAX := 5
 ## Цели уровня
@@ -40,12 +40,13 @@ const GOAL_CRYSTALS := "crystals"
 const GOAL_PET := "pet"
 const GOAL_CHEST := "chest"
 const GOAL_FF := "fireflies"  # 0.22: поймай светлячков (scripts/obstacles.gd)
+const GOAL_EMBERS := "embers"  # 0.25: потуши угли (scripts/obstacles3.gd)
 
 
 ## Цель уровня по строке таблицы.
 static func goal_of(p: Dictionary) -> String:
 	var gl := str(p.get("goal", GOAL_CRYSTALS))
-	return gl if gl in [GOAL_PET, GOAL_CHEST, GOAL_FF] else GOAL_CRYSTALS
+	return gl if gl in [GOAL_PET, GOAL_CHEST, GOAL_FF, GOAL_EMBERS] else GOAL_CRYSTALS
 
 
 ## Зерно отдельного потока случайных чисел для новинок (не трогает прежний генератор раскладки).
@@ -360,7 +361,7 @@ static func resolve(board, ids, cols: int, rows: int, empty: int, all_fall := fa
 	const Gravity := preload("res://scripts/gravity.gd")
 	const Obstacles := preload("res://scripts/obstacles.gd")
 	const Guardian := preload("res://scripts/guardian.gd")
-	var r := {"crystals": 0, "lines": 0, "chain": 0, "chest": 0, "bombs": 0, "ff": 0, "vine_cut": false, "dmg": 0}
+	var r := {"crystals": 0, "lines": 0, "chain": 0, "chest": 0, "bombs": 0, "ff": 0, "vine_cut": false, "dmg": 0, "ember": 0, "geyser": 0}
 	while true:
 		var full: Array = Gravity.full_rows(board, cols, rows, empty)
 		if full.is_empty():
@@ -375,7 +376,9 @@ static func resolve(board, ids, cols: int, rows: int, empty: int, all_fall := fa
 		r.chest += t.chest
 		r.bombs += bl.bombs.size()
 		r.ff += ob.ff
-		r.dmg += Guardian.damage(full.size(), r.chain, bl.bombs.size(), t.crystals + ob.gems + ob.ff)  # 0.23: урон стражу зала
+		r.ember += ob.ember  # 0.25: потушенные угли и засыпанные гейзеры
+		r.geyser += ob.geyser
+		r.dmg += Guardian.damage(full.size(), r.chain, bl.bombs.size(), t.crystals + ob.gems + ob.ff + ob.ember)  # 0.23: урон стражу зала
 		r.vine_cut = r.vine_cut or ob.vine_cut
 		clear(board, ids, full, bl.cells, cols, empty)
 		Obstacles.restore(board, ob.keep)

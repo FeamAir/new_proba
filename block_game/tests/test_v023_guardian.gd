@@ -223,15 +223,15 @@ func _test_levels() -> void:
 	for n in range(1, Levels.count() + 1):
 		if Guardian.is_level(n):
 			lv.append(n)
-	check(lv.size() == 20 and lv[0] == 10 and lv[-1] == 200 and lv.all(func(n): return n % 10 == 0), "страж — на 10-м уровне каждого зала: 10, 20, …, 200 (%d)" % lv.size())
-	check(not Guardian.is_level(5) and not Guardian.is_level(15) and not Guardian.is_level(210), "на других уровнях стража нет")
+	check(lv.size() == 30 and lv[0] == 10 and lv[-1] == 300 and lv.all(func(n): return n % 10 == 0), "страж — на 10-м уровне каждого зала: 10, 20, …, 300 (0.25: и в Главе 3) (%d)" % lv.size())
+	check(not Guardian.is_level(5) and not Guardian.is_level(15) and not Guardian.is_level(215) and not Guardian.is_level(310), "на других уровнях стража нет")
 	check(Guardian.kind_of(10) == "crab" and Guardian.kind_of(100) == "crab" and Guardian.kind_of(110) == "vine" and Guardian.kind_of(200) == "vine", "Глава 1 — Каменный краб, Глава 2 — Лозняк")
 	var ok := true
 	for n in lv:
 		var t: Array = Guardian.tune(n)
 		if t.size() != 5 or t[0] < 8 or t[1] <= Guardian.WARN or t[2] < 1 or t[3] < 3 or t[4] < 1 or t[4] > 3:
 			ok = false
-	check(ok and Guardian.TUNE.size() == 20, "у каждого боя: здоровье, удар раз в N > WARN фигур, «сбить», par, сила 1–3")
+	check(ok and Guardian.TUNE.size() == 30, "у каждого боя: здоровье, удар раз в N > WARN фигур, «сбить», par, сила 1–3")
 	var h1 := 0
 	var h2 := 0
 	for n in lv:
