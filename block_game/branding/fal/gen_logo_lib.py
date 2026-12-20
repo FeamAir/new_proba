@@ -2,7 +2,7 @@
 import json, os, sys, time, csv, urllib.request
 LOG = os.path.join(os.path.dirname(__file__), "spend.csv")
 PRICE = {"fal-ai/recraft/v3/text-to-image": 0.08, "fal-ai/nano-banana": 0.0398}
-LIMIT = 2.0
+LIMIT = 2.95  # +$1 одобрено Владимиром 20.12.2026
 
 def spent():
     if not os.path.exists(LOG): return 0.0
