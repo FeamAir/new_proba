@@ -401,6 +401,7 @@ func _do_dig(g, x: int) -> void:
 	if ob.vine_cut:
 		g.vine_cut = true
 	g.ob3_hit(ob)  # 0.25: угли тушатся, гейзеры засыпаются
+	g.ob4_hit(ob)  # 0.26: луны и метеориты разбиваются
 	for i in cells:
 		var at: Vector2 = g.board_pos + Vector2(i % g.COLS + 0.5, i / g.COLS + 0.5) * g.CELL
 		if ob.keep.has(i):

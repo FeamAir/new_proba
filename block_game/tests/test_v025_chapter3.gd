@@ -193,7 +193,7 @@ func _bot() -> Object:
 
 func _test_lookup() -> void:
 	print("— Глава 3 в levels.gd")
-	check(LevelsCh3.COUNT == 100 and LevelsCh3.LEVELS.size() == 100 and Levels.count() == 300, "в Главе 3 100 уровней, всего готово 300")
+	check(LevelsCh3.COUNT == 100 and LevelsCh3.LEVELS.size() == 100 and Levels.count() >= 300, "в Главе 3 100 уровней, всего готово не меньше 300 (0.26: с Главой 4 — 400)")
 	check(LevelsCh3.HALL_THEMES.size() == 10, "у каждого из 10 залов есть тема")
 	var same := true
 	for i in range(1, 101):
@@ -207,10 +207,11 @@ func _test_lookup() -> void:
 	check(same, "Levels.params(200 + i) = LevelsCh3.def(i) (+ скорость), Levels.row — строка таблицы")
 	check(str(Levels.row(150)) == str(load("res://scripts/levels_ch2.gd").LEVELS[49]) and str(Levels.row(7)) == str(Levels.LEVELS[6]), "Levels.row: главы 1 и 2 — их таблицы")
 	var cyc := true
-	for n in range(301, 319):
-		if Levels.params(n).seed != Levels.params(295 + (n - 301) % 6).seed:
+	var last := Levels.count()
+	for n in range(last + 1, last + 19):
+		if Levels.params(n).seed != Levels.params(last - 5 + (n - last - 1) % 6).seed:
 			cyc = false
-	check(cyc, "после 300-го — по кругу раскладки 295–300")
+	check(cyc, "после последнего готового уровня (0.26: 400-го) — по кругу раскладки шести последних")
 	var d: Dictionary = LevelsCh3.def(1)
 	d.rows = 99
 	check(int(LevelsCh3.def(1).rows) != 99, "def() отдаёт копию")
@@ -715,7 +716,7 @@ func _test_guardian() -> void:
 	for n in range(210, 301, 10):
 		if not Guardian.is_level(n) or Guardian.kind_of(n) != "golem" or not Guardian.TUNE.has(n):
 			lv_ok = false
-	check(lv_ok and not Guardian.is_level(310) and not Guardian.is_level(305), "бой на 210, 220, …, 300 — голем, у каждого своя настройка")
+	check(lv_ok and Guardian.kind_of(310) != "golem" and not Guardian.is_level(305), "бой на 210, 220, …, 300 — голем, у каждого своя настройка (0.26: дальше — страж Главы 4)")
 	check(Guardian.ATTACKS.golem == ["embers", "erupt"], "удары: «Искры», «Извержение»")
 	g.level_override = {}
 	g.start_level(210)
@@ -817,8 +818,8 @@ func _test_texts() -> void:
 func _test_chapters() -> void:
 	print("— Глава 3: прогрессия и корона")
 	Chapters.content_override = -1
-	check(Chapters.count() == 3 and Chapters.is_available(3) and not Chapters.is_available(4) and Chapters.last_level() == 300, "три главы, уровни до 300, глава 4 «скоро»")
-	check(Chapters.chapter_of(201) == 3 and Chapters.chapter_of(300) == 3 and Chapters.playable(300) and not Chapters.playable(301), "201–300 — глава 3")
+	check(Chapters.count() >= 3 and Chapters.is_available(3) and Chapters.last_level() >= 300, "не меньше трёх глав, уровни до 300 и дальше (0.26: Глава 4 — tests/test_v026_chapter4.gd)")
+	check(Chapters.chapter_of(201) == 3 and Chapters.chapter_of(300) == 3 and Chapters.playable(300), "201–300 — глава 3")
 	check(Chapters.chapter_title(3) == "Глава 3 · Огненные недра", "название главы")
 	var halls_ok := true
 	var cols := {}
@@ -839,7 +840,7 @@ func _test_chapters() -> void:
 	check(Chapters.chapter_gems(3, 201) == 0 and Chapters.chapter_gems(3, 251) == 5 and not Chapters.crown_done(3, 300), "по ходу главы самоцветы встают в корону 3")
 	check(Chapters.gem_for_win(300, 300) == 30 and Chapters.completes_crown(30), "победа на 300-м — самоцвет 30, корона главы 3 собрана")
 	check(Chapters.crown_done(3, 301) and Chapters.crowns_done(301) == 3 and Chapters.chapters_started(301) == 3 and Chapters.shelf_first(301) == 1, "после 300-го — три короны на полке")
-	check(Chapters.is_content_end(301) and not Chapters.is_content_end(300), "после 300-го — «Новая глава скоро»")
+	check(not Chapters.is_content_end(300), "после 300-го игра продолжается (0.26: Глава 4)")
 	check(Meta.gem_count(301) == 30, "самоцветов 30")
 	# ветеран, ждавший на конце готовых уровней (max_level 201), продолжает Главой 3
 	var c := ConfigFile.new()

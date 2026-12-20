@@ -9,7 +9,9 @@ extends SceneTree
 ##   «Помощь кристалла» в начале уровня: счётчик = кристаллам на поле;
 ##   0.25: угли разгораются только в простом камне, гейзер и «Извержение» голема поднимают колонку — кристаллы едут
 ##   вверх, но не пропадают; «Искры» — угли только в пустые клетки;
-##   целые партии (уровни 1–300, уровень дня, роботом со случайными приёмами героев, «бомбой в руку» и отменой):
+##   0.26: луны меняют фазу только у лун, метеорит кладёт камень только в пустую клетку; «Затмение» ската — тёмные
+##   луны только из кусочков фигур и камня (кристалл не трогается), «Звездопад» — камни и метеорит в пустые клетки;
+##   целые партии (уровни 1–400, уровень дня, роботом со случайными приёмами героев, «бомбой в руку» и отменой):
 ##   после каждой фигуры кристаллов на поле ровно столько, сколько осталось по счётчику (crystals_left) —
 ##   кристалл уходит только очисткой/взрывом/подкопом, которые его засчитали; победа по цели «кристаллы» —
 ##   только когда на поле их нет;
@@ -84,7 +86,7 @@ func _fresh(hero := "owl") -> void:
 	g.meta.lantern = 0
 	g.meta.boost_next = ""
 	g.level_override = {}
-	g.max_level = 300
+	g.max_level = 400
 	g.stars = {}
 	g.mode = ""
 
@@ -99,6 +101,7 @@ func _run() -> void:
 	_test_drops_frost_sweep()
 	_test_obstacles_sweep()
 	_test_ch3_sweep()
+	_test_ch4_sweep()
 	_test_wave_sweep()
 	_test_assist()
 	_test_levels_play()
@@ -221,7 +224,7 @@ func _test_level_rise_sweep() -> void:
 func _guard_on(kind: String, pw: int, seed_v: int) -> void:
 	_fresh()
 	g.level_override = {"g_hp": 99, "g_every": 5, "g_pow": pw}
-	g.start_level(10 if kind in ["rocks", "wall"] else (210 if kind in ["embers", "erupt"] else 110))
+	g.start_level(10 if kind in ["rocks", "wall"] else (210 if kind in ["embers", "erupt"] else (310 if kind in ["eclipse", "starfall"] else 110)))
 	g.level_override = {}
 	g.guard.seed = seed_v
 	g.guard.pow = pw
@@ -390,6 +393,67 @@ func _test_ch3_sweep() -> void:
 	check(bad_g == 0 and hits > 100, "«Искры» — угли только в пустые клетки, «Извержение» кристаллы не стирает (ударов %d, сбоев %d)" % [hits, bad_g])
 
 
+# ---------- 0.26: луны, метеориты, «Звёздный скат» ----------
+
+func _test_ch4_sweep() -> void:
+	print("— 0.26: луны и метеориты (ход) и удары «Звёздного ската» — кристаллы целы (300 + 300 полей)")
+	_fresh()
+	g.start_level(350)
+	var bad := 0
+	var phases := 0
+	var dust := 0
+	for s in 300:
+		var r := RandomNumberGenerator.new()
+		r.seed = 7700 + s
+		_random_board(r)
+		for k in 4:
+			var i := r.randi_range(g.COLS * 6, g.board.size() - 1)
+			if not Obstacles.is_gem(g.board[i]):
+				g.board[i] = [Obstacles.MOON, Obstacles.MOON_FULL, Obstacles.METEOR, Obstacles.METEOR][k]
+		var before: Array = Array(g.board).duplicate()
+		var st := {"moon_every": 1, "moon_timer": 0, "met_every": 1, "met_timer": 0}
+		var res: Dictionary = Obstacles.turn(g.board, g.piece_ids, st, g.COLS, g.ROWS, s, s)
+		phases += res.get("phase", []).size()
+		dust += res.get("dust", []).size()
+		for d in res.get("dust", []):
+			if before[int(d[1])] != g.EMPTY:
+				bad += 1
+		for i in before.size():
+			if before[i] != g.board[i] and not (Obstacles.Ob4.is_moon(before[i]) and Obstacles.Ob4.is_moon(g.board[i])) and not (before[i] == g.EMPTY and g.board[i] == Obstacles.STONE):
+				bad += 1
+		if gems(g.board) != gems(before):
+			bad += 1
+	check(bad == 0 and phases > 300 and dust > 50, "фазы меняются только у лун, камень метеорита — только в пустую клетку, кристаллы целы (фаз %d, камней %d, сбоев %d)" % [phases, dust, bad])
+	var bad_g := 0
+	var hits := 0
+	for s in 300:
+		var kind: String = ["eclipse", "starfall"][s % 2]
+		_guard_on(kind, 1 + s % 2, s)
+		g.guard.id = "ray"
+		var r := RandomNumberGenerator.new()
+		r.seed = 8700 + s
+		_random_board(r)
+		var tg := Guardian.targets(g.board, kind, g.COLS, g.ROWS, r, int(g.guard.pow), g.piece_ids)
+		if tg.is_empty():
+			continue
+		g.guard.kind = kind
+		g.guard.tgt = tg
+		var before: Array = Array(g.board).duplicate()
+		Guardian.strike(g)
+		hits += 1
+		for i in before.size():
+			if before[i] == g.board[i]:
+				continue
+			if kind == "eclipse":
+				if not (g.board[i] == Obstacles.MOON and (before[i] == Obstacles.STONE or (before[i] >= 0 and before[i] <= 6))):
+					bad_g += 1
+			elif before[i] != g.EMPTY or not (g.board[i] in [Obstacles.STONE, Obstacles.METEOR]):
+				bad_g += 1
+		if gems(g.board) != gems(before):
+			bad_g += 1
+	check(bad_g == 0 and hits > 100, "«Затмение» — луны только из фигур и камня, «Звездопад» — только в пустые клетки, кристаллы целы (ударов %d, сбоев %d)" % [hits, bad_g])
+
+
 # ---------- «Волна» ----------
 
 func _test_wave_sweep() -> void:
@@ -423,7 +487,7 @@ func _test_wave_sweep() -> void:
 func _test_assist() -> void:
 	print("— «Помощь кристалла» (убирает нижние ряды до начала игры): счётчик = кристаллам на поле")
 	var bad := 0
-	for n in range(1, 301):
+	for n in range(1, 401):
 		if Guardian.is_level(n):
 			continue
 		for k in [1, 2, 3]:
@@ -474,19 +538,19 @@ func _piece(r: RandomNumberGenerator, allow_undo: bool) -> void:
 
 
 func _test_levels_play() -> void:
-	print("— партии уровней 1–300 и уровня дня: кристаллы на поле = счётчику после каждой фигуры")
+	print("— партии уровней 1–400 и уровня дня: кристаллы на поле = счётчику после каждой фигуры")
 	var bad := 0
 	var wins_ok := 0
 	var bad_win := 0
 	var leak := 0
 	var plays := 0
 	var strikes := 0
-	var lv: Array = range(1, 301, 3)
-	for n in range(10, 301, 10):
+	var lv: Array = range(1, 401, 3)
+	for n in range(10, 401, 10):
 		if not lv.has(n):
 			lv.append(n)
 	var rise_lv: Array = []
-	for n in range(1, 301):  # 0.23: все уровни с «Растущим камнем» (0.25: и Главы 3)
+	for n in range(1, 401):  # 0.23: все уровни с «Растущим камнем» (0.25–0.26: и Глав 3–4)
 		if int(Levels.params(n).get("rise", 0)) > 0:
 			rise_lv.append(n)
 			if not lv.has(n):

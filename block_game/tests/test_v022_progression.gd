@@ -111,8 +111,8 @@ func _step(gm, secs: float) -> void:
 func _test_chapters() -> void:
 	print("— главы: нумерация и «скоро»")
 	Chapters.content_override = -1
-	check(Chapters.content_levels() == 300 and Chapters.last_level() == 300 and Chapters.count() == 3 and Chapters.is_available(3), "0.25: готовы три главы — уровни 1–300 (Глава 2 — levels_ch2.gd, Глава 3 — levels_ch3.gd)")
-	check(Chapters.playable(201) and Chapters.playable(300) and not Chapters.playable(301) and Chapters.is_content_end(301) and not Chapters.is_content_end(300), "по умолчанию играть можно до 300-го, конец — после 300")
+	check(Chapters.content_levels() == 400 and Chapters.last_level() == 400 and Chapters.count() == 4 and Chapters.is_available(4), "0.26: готовы четыре главы — уровни 1–400 (Главы 2–4 — levels_ch2.gd, levels_ch3.gd, levels_ch4.gd)")
+	check(Chapters.playable(301) and Chapters.playable(400) and not Chapters.playable(401) and Chapters.is_content_end(401) and not Chapters.is_content_end(400), "по умолчанию играть можно до 400-го, конец — после 400")
 	# как было, когда готова только глава 1 (уровни 1–100)
 	Chapters.content_override = 100
 	check(Chapters.content_levels() == 100 and Chapters.last_level() == 100 and Chapters.count() == 1, "готова одна глава: уровни 1–100")
@@ -477,7 +477,7 @@ func _test_shelf_rooms() -> void:
 			_drop(r)
 			continue
 		check(sh.has_trophy(1) and sh.visible_gems(1) == 5 and not sh.has_trophy(2), "%s: корона главы 1 с 5 самоцветами, дальше силуэты" % kind)
-		check(sh.labels[1].text == "Кристальная пещера" and sh.labels[2].text == "2" and sh.labels[3].text == "3" and sh.labels[4].text == "Скоро", "%s: таблички — «Кристальная пещера», главы 2 и 3 (готовы, 0.22/0.25) — номер, глава 4 — «Скоро»" % kind)
+		check(sh.labels[1].text == "Кристальная пещера" and sh.labels[2].text == "2" and sh.labels[3].text == "3" and sh.labels[4].text == "4" and sh.labels[5].text == "Скоро", "%s: таблички — «Кристальная пещера», главы 2–4 (готовы, 0.22/0.25/0.26) — номер, глава 5 — «Скоро»" % kind)
 		check(sh.gem_node(5) != null and sh.gem_node(6) == null, "%s: самоцвет 5 в гнезде, гнездо 6 пустое" % kind)
 		check(sh.medal == null, "%s: не ветеран — без медали" % kind)
 		# новый самоцвет «вскакивает» в гнездо
