@@ -1,0 +1,17 @@
+time,model,file,est_usd
+2026-12-20 18:07:12,fal-ai/recraft/v3/text-to-image,front_recraft.svg,0.08
+2026-12-20 18:07:19,fal-ai/nano-banana,front_nano.png,0.0398
+2026-12-20 18:07:39,fal-ai/recraft/v3/text-to-image,tq_recraft.svg,0.08
+2026-12-20 18:07:46,fal-ai/nano-banana,tq_nano.png,0.0398
+2026-12-20 18:08:02,fal-ai/recraft/v3/text-to-image,eyes_recraft.svg,0.08
+2026-12-20 18:08:09,fal-ai/nano-banana,eyes_nano.png,0.0398
+2026-12-20 18:08:29,fal-ai/recraft/v3/text-to-image,crescent_recraft.svg,0.08
+2026-12-20 18:08:36,fal-ai/nano-banana,crescent_nano.png,0.0398
+2026-12-20 18:08:50,fal-ai/recraft/v3/text-to-image,negative_recraft.svg,0.08
+2026-12-20 18:08:59,fal-ai/nano-banana,negative_nano.png,0.0398
+2026-12-20 18:09:13,fal-ai/recraft/v3/text-to-image,perched_recraft.svg,0.08
+2026-12-20 18:09:20,fal-ai/nano-banana,perched_nano.png,0.0398
+2026-12-20 18:09:35,fal-ai/recraft/v3/text-to-image,watch_recraft.svg,0.08
+2026-12-20 18:09:47,fal-ai/nano-banana,watch_nano.png,0.0398
+2026-12-20 18:10:00,fal-ai/recraft/v3/text-to-image,line_recraft.svg,0.08
+2026-12-20 18:10:14,fal-ai/nano-banana,line_nano.png,0.0398

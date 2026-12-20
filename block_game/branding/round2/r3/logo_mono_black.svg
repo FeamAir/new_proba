@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 885 695" width="885" height="695">
+<g transform="translate(40,40)"><g transform="translate(182.5,0) scale(0.8594)">
+<path d="M118,52 C150,100 190,124 240,126 C300,126 344,112 380,90 L426,48 C434,110 430,156 416,190 C436,222 446,256 442,282 L466,300 C470,326 462,348 446,366 C440,346 430,336 414,332 C400,414 352,462 290,476 C210,492 130,470 96,410 C62,350 64,260 82,200 C94,156 110,110 118,52 Z M240,252 A70,70 0 1 0 380,252 A70,70 0 1 0 240,252 Z M214,150 C174,226 182,332 276,400 C210,330 204,234 240,158 Z" fill="#000000" fill-rule="evenodd"/>
+<circle cx="322" cy="254" r="42" fill="#000000"/>
+<path d="M236,150 H400 V210 L236,202 Z" fill="#000000"/></g>
+<g transform="translate(0.0,496)"><g transform="scale(1.0000)" fill="none" stroke="#000000" stroke-width="19.00" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.2"><path d="M0,50 A50,50 0 1 1 100,50 A50,50 0 1 1 0,50 Z" transform="translate(9.50,9.50)"/><path d="M0,0 L30,100 L62,22 L94,100 L124,0" transform="translate(152.50,9.50)"/><path d="M0,0 V100 H56" transform="translate(319.50,9.50)"/><path d="M0,0 V100" transform="translate(418.50,9.50)"/><path d="M88.3,17.9 A50,50 0 1 0 100,50 H58" transform="translate(461.50,9.50)"/><path d="M0,0 V100 M74,0 V100 M0,50 H74" transform="translate(604.50,9.50)"/><path d="M0,0 H74 M37,0 V100" transform="translate(721.50,9.50)"/></g></g></g>
+</svg>
