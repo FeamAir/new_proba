@@ -39,3 +39,10 @@
 - Нарисованы нейросетью по заказу проекта через сервис fal.ai: `fal-ai/nano-banana/edit` (Google Gemini 2.5 Flash Image), фон убран `fal-ai/birefnet`.
 - Образцы — собственные рисунки вещей игры (код `scripts/wardrobe_*.gd`, `scripts/hero_sets.gd`) и герои этапа 1. Ореолы сияний и иконки окрасов собраны программой из своих картинок; полы мантий и застёжка (`ow_stargazer_drape`, `ow_stargazer_clasp`, `ki_ball_drape`) вырезаны программой из своих же картинок мантий. Сторонних ассетов нет.
 - Условия fal.ai разрешают коммерческое использование результатов. Авторская охрана изображений, созданных нейросетью, в разных странах может быть ограничена.
+
+## Логотип студии OWLIGHT Games и заставка (0.26)
+- Знак — бронзовая сова в золотом кольце: `assets/intro/owl_on.webp`, `assets/intro/owl_off.webp`, картинка загрузки `assets/splash.png`; мастер-файлы и картинка 512x512 для страницы разработчика в Google Play — `branding/final/` (собраны скриптом `branding/final/make_final.py`).
+- Нарисован нейросетью по заказу студии через сервис fal.ai: `fal-ai/nano-banana/edit` (Google Gemini 2.5 Flash Image), черновик `branding/fal/drafts4/b_glow_1.png`. Образец — собственная картинка владельца, тоже созданная нейросетью (`branding/fal/ref/vladimir_bronze_owl.png`). Чистка фона и края кольца, вариант с погашенными глазами — программой (`branding/final/make_final.py`). Логотип принадлежит студии OWLIGHT Games. Сторонних ассетов и чужих персонажей нет.
+- Надпись OWLIGHT / GAMES (`assets/intro/wordmark.webp`) набрана шрифтом **Cinzel** (Natanael Gama, The Cinzel Project Authors, https://github.com/NDISCOVER/Cinzel, взят из github.com/google/fonts), лицензия SIL Open Font License 1.1 — текст лицензии: `branding/final/fonts/OFL-Cinzel.txt`. В игру шрифт не входит — только картинка надписи, сделанная им.
+- Анимация заставки (проступание, блик по золоту, свет глаз, сияние) — свой код и свои шейдеры (`scripts/studio_intro.gd`).
+- Условия fal.ai разрешают коммерческое использование результатов. Авторская охрана изображений, созданных нейросетью, в разных странах может быть ограничена.

@@ -260,6 +260,7 @@ var daily_ui
 ## 0.24: «Вышло обновление!» — Google Play In-App Updates (scripts/app_update.gd; без Play — ничего не делает)
 const AppUpdate := preload("res://scripts/app_update.gd")
 var app_update
+var intro                     # 0.26: заставка студии OWLIGHT Games (scripts/studio_intro.gd), есть только в SPLASH
 # --- 0.23: «Страж зала» — бой на 10-м уровне зала (scripts/guardian.gd, рисунок — guardian_draw.gd) ---
 const Guardian := preload("res://scripts/guardian.gd")
 const GuardianDraw := preload("res://scripts/guardian_draw.gd")
@@ -268,6 +269,7 @@ var guard_fx = GuardianDraw.new()  # анимации стража (объект
 # --- 0.23: «Растущий камень» — ряд камня снизу каждые rise_every фигур (scripts/rise.gd, рисунок — rise_ui.gd) ---
 const Rise := preload("res://scripts/rise.gd")
 const RiseUI := preload("res://scripts/rise_ui.gd")
+const StudioIntro := preload("res://scripts/studio_intro.gd")
 var rise_every := 0             # раз в сколько фигур поднимается ряд (0 — подъёма нет; поле "rise" строки уровня)
 var rise_left := 0              # фигур до подъёма
 var rise_n := 0                 # рядов уже поднялось
@@ -351,6 +353,9 @@ func _ready() -> void:
 	_setup_audio()
 	for i in 28:
 		motes.append({"p": Vector2(randf() * W, randf() * 2000.0), "v": randf_range(8, 22), "r": randf_range(1, 3), "a": randf_range(0.1, 0.3)})
+	if state == State.SPLASH:
+		intro = StudioIntro.new()
+		add_child(intro)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -374,6 +379,8 @@ func _layout() -> void:
 	menu_buttons.clear()
 	for i in items.size():
 		menu_buttons[items[i]] = Rect2((W - mw) / 2.0, y0 + i * 86.0, mw, 74)
+	if intro:
+		intro.layout(Vector2(W, H))
 
 
 # ---------- Звук ----------
@@ -666,6 +673,9 @@ func _set_state(s: State) -> void:
 		decor_ui.spot = ""
 	state = s
 	state_time = 0.0
+	if intro and s != State.SPLASH:
+		intro.queue_free()  # 0.26: заставка студии больше не нужна — картинки освобождаются
+		intro = null
 
 
 ## 0.19: пауза в уровне (кнопка, «Назад», сворачивание): из игры и из анимации каскада.
@@ -1306,8 +1316,8 @@ func step(delta: float) -> void:
 	state_time += delta
 	match state:
 		State.SPLASH:
-			if state_time > 2.0:
-				go_home()
+			if intro == null or intro.advance(delta):
+				go_home()  # 0.26: заставка OWLIGHT Games кончилась (касание — раньше, см. _touch_down)
 		State.PLAYING:
 			if skill.holds() or Endless.holds(self):
 				return  # 0.21: прицел приёма / подсказка — фигура стоит; 0.22: выбор закона яруса
@@ -1877,8 +1887,7 @@ func _rbox(r: Rect2, col: Color, radius: float) -> void:
 
 func _draw() -> void:
 	if state == State.SPLASH:
-		_draw_splash()
-		return
+		return  # 0.26: заставку рисует узел StudioIntro поверх (scripts/studio_intro.gd)
 	match state:
 		State.HOME:
 			if home3d and home3d.loading():
@@ -2379,28 +2388,3 @@ func pause_labels() -> Dictionary:
 		"sound": I18n.t("pause_sound") % I18n.t("on" if sfx_on else "off"), "language": I18n.t("pause_lang") % I18n.lang_name(),
 		"restart": I18n.t("pause_restart"), "menu": I18n.t("home"), "tutorial": I18n.t("pause_tutorial"),
 		"graphics": I18n.t("pause_graphics") % I18n.t("gfx_" + home3d.quality), "access": I18n.t("pause_access")}
-
-
-func _draw_splash() -> void:
-	draw_rect(Rect2(0, 0, W, H), BG_TOP)
-	var a := clampf(state_time / 0.3, 0.0, 1.0) * clampf((2.0 - state_time) / 0.3, 0.0, 1.0)
-	var c := Vector2(W / 2.0, H * 0.42)
-	draw_circle(c, 150, Color(0.165, 0.102, 0.31, a))
-	# Брови-«ушки» совы
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-120, -70), c + Vector2(-40, -78), c + Vector2(-105, -140)]), Color(DIM, a))
-	draw_colored_polygon(PackedVector2Array([c + Vector2(120, -70), c + Vector2(40, -78), c + Vector2(105, -140)]), Color(DIM, a))
-	# Глаза: моргают в 0.7 с
-	var blink := 1.0
-	if state_time > 0.7 and state_time < 0.9:
-		blink = absf(state_time - 0.8) / 0.1
-	var lit := clampf((state_time - 0.9) / 0.3, 0.0, 1.0)
-	for sx in [-1.0, 1.0]:
-		var e: Vector2 = c + Vector2(sx * 58, -10)
-		draw_set_transform(e, 0.0, Vector2(1, maxf(blink, 0.05)))
-		draw_arc(Vector2.ZERO, 44, 0, TAU, 48, Color(TEXT, a), 8.0, true)
-		draw_circle(Vector2.ZERO, 16, Color(ACCENT, a * (0.4 + 0.6 * lit)))
-		draw_circle(Vector2.ZERO, 26, Color(ACCENT, a * 0.25 * lit))
-		draw_set_transform(Vector2.ZERO)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-12, 40), c + Vector2(12, 40), c + Vector2(0, 62)]), Color(ACCENT, a))
-	draw_string(font, Vector2(0, c.y + 250), "OWLIGHT", HORIZONTAL_ALIGNMENT_CENTER, W, 64, Color(TEXT, a))
-	draw_string(font, Vector2(0, c.y + 300), "G A M E S", HORIZONTAL_ALIGNMENT_CENTER, W, 26, Color(DIM, a))
