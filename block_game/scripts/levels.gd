@@ -86,6 +86,9 @@ const LevelsCh2 := preload("res://scripts/levels_ch2.gd")
 ## 0.25: Глава 3 «Огненные недра» (уровни 201–300) — scripts/levels_ch3.gd (LevelsCh3.def(i), i = 1..100),
 ## генератор tools/ch3_levels.py, описание docs/chapter3_0_25.md.
 const LevelsCh3 := preload("res://scripts/levels_ch3.gd")
+## 0.26: Глава 4 «Звёздный свод» (уровни 301–400) — scripts/levels_ch4.gd (LevelsCh4.def(i), i = 1..100),
+## генератор tools/ch4_levels.py, описание docs/chapter4_0_26.md.
+const LevelsCh4 := preload("res://scripts/levels_ch4.gd")
 
 const LEVELS := [
 	# 1–5: обучение (висячий блок даёт каскад с первого уровня)
@@ -253,8 +256,9 @@ const ISLAND_TOP := 8
 
 
 ## Параметры уровня n (с 1). 1–100 — таблица LEVELS (Глава 1), 101–200 — Глава 2 (scripts/levels_ch2.gd),
-## 201–300 — Глава 3 (scripts/levels_ch3.gd). После 300-го уровни по кругу повторяют раскладки последних шести
-## уровней Главы 3 — 295–300 (играть туда нельзя: Chapters.playable; это только запасной ответ).
+## 201–300 — Глава 3 (scripts/levels_ch3.gd), 301–400 — Глава 4 (scripts/levels_ch4.gd). После 400-го уровни по кругу
+## повторяют раскладки последних шести уровней Главы 4 — 395–400 (играть туда нельзя: Chapters.playable; это только
+## запасной ответ).
 ## Скорость (0.18): base — стартовая ступень (base_speed), ramp — секунд на ступень разгона;
 ## speed = base (старт уровня). Уровень 1000 по скорости такой же, как 100-й.
 static func params(n: int) -> Dictionary:
@@ -265,12 +269,14 @@ static func params(n: int) -> Dictionary:
 	# после неё по кругу её последние 6 (295–300) ---
 	elif n <= LEVELS.size() + LevelsCh2.COUNT:
 		p = LevelsCh2.def(n - LEVELS.size())
-	elif n <= count():
+	elif n <= LEVELS.size() + LevelsCh2.COUNT + LevelsCh3.COUNT:
 		p = LevelsCh3.def(n - LEVELS.size() - LevelsCh2.COUNT)
+	elif n <= count():
+		p = LevelsCh4.def(n - LEVELS.size() - LevelsCh2.COUNT - LevelsCh3.COUNT)  # 0.26: Глава 4
 	else:
 		var cycle := 6
-		p = LevelsCh3.def(LevelsCh3.COUNT - cycle + 1 + (n - count() - 1) % cycle)
-	# --- конец вставки 0.22 / 0.25 ---
+		p = LevelsCh4.def(LevelsCh4.COUNT - cycle + 1 + (n - count() - 1) % cycle)
+	# --- конец вставки 0.22 / 0.25 / 0.26 ---
 	if not p.has("seed"):
 		p.seed = n * 7919 + 13
 	p.base = base_speed(n)
@@ -279,9 +285,9 @@ static func params(n: int) -> Dictionary:
 	return p
 
 
-## 0.22: сколько уровней с готовой раскладкой (Глава 1 + Глава 2; 0.25: + Глава 3) — для Chapters API.
+## 0.22: сколько уровней с готовой раскладкой (Глава 1 + Глава 2; 0.25: + Глава 3; 0.26: + Глава 4) — для Chapters API.
 static func count() -> int:
-	return LEVELS.size() + LevelsCh2.COUNT + LevelsCh3.COUNT
+	return LEVELS.size() + LevelsCh2.COUNT + LevelsCh3.COUNT + LevelsCh4.COUNT
 
 
 ## 0.25: строка таблицы уровня n (1..count()) как есть — без скорости и копирования (для обзора уровней: daily.gd met).
@@ -290,7 +296,9 @@ static func row(n: int) -> Dictionary:
 		return LEVELS[n - 1]
 	if n <= LEVELS.size() + LevelsCh2.COUNT:
 		return LevelsCh2.LEVELS[n - LEVELS.size() - 1]
-	return LevelsCh3.LEVELS[clampi(n - LEVELS.size() - LevelsCh2.COUNT, 1, LevelsCh3.COUNT) - 1]
+	if n <= LEVELS.size() + LevelsCh2.COUNT + LevelsCh3.COUNT:
+		return LevelsCh3.LEVELS[n - LEVELS.size() - LevelsCh2.COUNT - 1]
+	return LevelsCh4.LEVELS[clampi(n - LEVELS.size() - LevelsCh2.COUNT - LevelsCh3.COUNT, 1, LevelsCh4.COUNT) - 1]  # 0.26
 
 
 ## Стартовая ступень скорости уровня n: 1 на уровнях 1–20, +1 каждые 20 уровней, не выше BASE_MAX.

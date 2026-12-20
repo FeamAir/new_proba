@@ -761,6 +761,8 @@ const STR_023_GUARD := preload("res://scripts/guardian_text.gd").STR
 const STR_024_UPDATE := preload("res://scripts/app_update_text.gd").STR
 ## 0.25: Глава 3 «Огненные недра» — угли, гейзеры, Магмовый голем (scripts/ch3_text.gd).
 const STR_025_CH3 := preload("res://scripts/ch3_text.gd").STR
+## 0.26: Глава 4 «Звёздный свод» — луны, метеориты, Звёздный скат (scripts/ch4_text.gd).
+const STR_026_CH4 := preload("res://scripts/ch4_text.gd").STR
 
 
 ## Строка на текущем языке; нет перевода — английская; нет и её — сам ключ.
@@ -774,7 +776,8 @@ static func _dicts(l: String) -> Array:
 		STR_022_DEPTHS.get(l, {}), STR_022_CROWNS.get(l, {}), STR_023_BOOSTERS.get(l, {}), STR_023_DAILY.get(l, {}),
 		STR_023_GUARD.get(l, {}),  # 0.23: «Страж зала» (scripts/guardian_text.gd)
 		STR_024_UPDATE.get(l, {}),  # 0.24: «Вышло обновление!» (scripts/app_update_text.gd)
-		STR_025_CH3.get(l, {})]  # 0.25: Глава 3 (scripts/ch3_text.gd)
+		STR_025_CH3.get(l, {}),  # 0.25: Глава 3 (scripts/ch3_text.gd)
+		STR_026_CH4.get(l, {})]  # 0.26: Глава 4 (scripts/ch4_text.gd)
 
 
 ## Есть ли ключ в языке l (в основном словаре или в блоках версий)
@@ -1620,12 +1623,12 @@ const STR_021_GOALS := {
 		"chest_frozen": "The cache froze…",
 		"boost_pick_title": "Pick a booster",
 		"boost_pick_sub": "It works at the start of the next level",
-		"lantern_title": "Uh's Lantern %d/%d",
+		"lantern_title": "Hoot's Lantern %d/%d",
 		"lantern_perk_0": "Win on the first try to light it",
 		"lantern_perk_1": "Skill bar starts at 25%",
 		"lantern_perk_2": "Skill 25% + a bomb on the field",
 		"lantern_perk_3": "Skill, bomb, +%d shards a win",
-		"lantern_out": "Uh's lantern went out",
+		"lantern_out": "Hoot's lantern went out",
 		"lantern_out_sub": "A first-try win will light it again",
 		"win_lantern": "lantern +%d",
 	},
@@ -1895,14 +1898,14 @@ const STR_023_BOOSTERS := {
 		"pre_boosters": "Boosters",
 		"pre_count": "%d of %d on",
 		"pre_hint": "Tap a booster to take it into the level",
-		"pre_none": "None left — visit Uh's Shop",
+		"pre_none": "None left — visit Hoot's Shop",
 		"pre_max": "No more than %d boosters per level",
 		"pre_keep": "Remember my choice",
 		"pre_with": "with boosters: %d",
 		"pre_without": "no boosters",
 		"pre_back": "Back",
-		"cards_title": "A gift from Uh!",
-		"cards_title_great": "Uh's generous gift!",
+		"cards_title": "A gift from Hoot!",
+		"cards_title_great": "Hoot's generous gift!",
 		"cards_sub": "Pick one card",
 		"cards_tap": "Tap to continue",
 		"cards_item": "An item!",
@@ -1910,7 +1913,7 @@ const STR_023_BOOSTERS := {
 		"cards_got_boost": "%s ×%d — in stock!",
 		"cards_got_item": "Yours: %s!",
 		"shop_btn": "Shop",
-		"shop_title": "Uh's Shop",
+		"shop_title": "Hoot's Shop",
 		"shop_say_1": "Come in, come in! Everything costs shards — fair prices, no tricks.",
 		"shop_say_2": "Take a bomb into a tough hall — it clears the way.",
 		"shop_say_3": "Every day I have a deal of the day: two for the price of one!",
@@ -1930,8 +1933,8 @@ const STR_023_BOOSTERS := {
 		"shop_off": "−%d%%",
 		"shop_buy": "Buy",
 		"shop_count": "You have: %d",
-		"shop_open_title": "Uh's Shop is open!",
-		"shop_open_text": "Uh gives you one booster of each kind. Turn them on before a level, and buy more in the shop for shards.",
+		"shop_open_title": "Hoot's Shop is open!",
+		"shop_open_text": "Hoot gives you one booster of each kind. Turn them on before a level, and buy more in the shop for shards.",
 		"shop_open_go": "Visit the shop",
 		"shop_open_ok": "Thanks!",
 	},

@@ -26,18 +26,27 @@ extends RefCounted
 ##         scripts/obstacles3.gd, потушенный уголёк бьёт голема как светлячок);
 ##         erupt — «Извержение»: три соседние колонки поднимаются снизу на pow клеток (снизу встаёт камень — как
 ##         извержение гейзера, Ob3.lift: не закрывает ряд сам, не поднимает в верхние ряды, ничего не повисает).
+##   ray (0.26, Глава 4 «Звёздный свод», «Звёздный скат»):
+##         eclipse — «Затмение»: верхние клетки стопок (кусочки фигур и простой камень, на опоре; 3 + 2 × (pow − 1))
+##         становятся тёмными лунами (scripts/obstacles4.gd: выдерживают очистку, пока не настанет полнолуние).
+##         Кристаллы и препятствия не трогаются; клетка, от превращения которой что-то повисло бы, не выбирается;
+##         starfall — «Звездопад»: на верх трёх соседних колонок падает по pow камней (как «Камнепад»), первый камень
+##         средней колонки — метеорит (дальше притягивает камни по правилам obstacles4.gd).
 ## Состояние боя — словарь game.gd guard (простые значения), «Совиное время» снимает и возвращает его вместе с полем.
 ## Старые сохранения: пройденные уровни 10, 20, … остаются пройденными (бой — только при новой игре уровня).
 
 const Obstacles := preload("res://scripts/obstacles.gd")
 const Ob3 := preload("res://scripts/obstacles3.gd")  # 0.25: угли и подъём колонки
+const Ob4 := preload("res://scripts/obstacles4.gd")  # 0.26: луны и метеориты
 const I18n := preload("res://scripts/i18n.gd")
 
 const GOAL := "guardian"
 const HALL := 10
 ## Страж каждой главы (по порядку глав). Новая глава — новый страж здесь и рисунок в guardian_draw.gd.
-const BY_CHAPTER := ["crab", "vine", "golem"]
-const ATTACKS := {"crab": ["rocks", "wall"], "vine": ["sprouts", "frost"], "golem": ["embers", "erupt"]}
+const BY_CHAPTER := ["crab", "vine", "golem", "ray"]
+const ATTACKS := {"crab": ["rocks", "wall"], "vine": ["sprouts", "frost"], "golem": ["embers", "erupt"], "ray": ["eclipse", "starfall"]}
+## Удары, цель которых — отдельные клетки (а не колонки): «Иней», «Затмение» (0.26)
+const CELL_KINDS := ["frost", "eclipse"]
 const WARN := 2            # за сколько фигур до удара видна цель
 const BOMB_DMG := 2
 const GEM_DMG := 1
@@ -60,6 +69,9 @@ const TUNE := {
 	# 0.25: Глава 3 — «Магмовый голем» (подбор — docs/chapter3_0_25.md)
 	210: [32, 3, 3, 15, 2], 220: [36, 3, 3, 16, 2], 230: [29, 3, 3, 17, 2], 240: [30, 3, 3, 17, 2], 250: [34, 3, 3, 16, 2],
 	260: [37, 3, 3, 21, 2], 270: [31, 3, 3, 13, 2], 280: [30, 3, 3, 12, 2], 290: [32, 3, 3, 13, 2], 300: [32, 3, 3, 16, 2],
+	# 0.26: Глава 4 — «Звёздный скат» (подбор — docs/chapter4_0_26.md)
+	310: [32, 3, 3, 18, 2], 320: [33, 3, 3, 16, 2], 330: [33, 3, 3, 20, 2], 340: [34, 3, 3, 23, 2], 350: [34, 3, 3, 22, 2],
+	360: [35, 3, 3, 25, 2], 370: [35, 3, 3, 21, 2], 380: [36, 3, 3, 19, 2], 390: [36, 3, 3, 19, 2], 400: [36, 3, 3, 20, 2],
 }
 
 
@@ -135,7 +147,7 @@ static func on_clear(g, lines: int, gems: int) -> void:
 	if not on(g):
 		return
 	var st: Dictionary = g.guard
-	if st.kind == "frost" and not st.tgt.is_empty():
+	if CELL_KINDS.has(str(st.kind)) and not st.tgt.is_empty():  # 0.26: и «Затмение»
 		var gone := {}
 		for y in g.clearing_rows:
 			for x in g.COLS:
@@ -272,7 +284,9 @@ static func targets(board, kind: String, cols: int, rows: int, r: RandomNumberGe
 				return []
 			var e0: int = ok_x[r.randi_range(0, ok_x.size() - 1)]
 			return [e0, e0 + 1, e0 + 2]
-		"rocks", "sprouts", "embers":
+		"eclipse":  # 0.26: верхние клетки стопок станут тёмными лунами
+			return Ob4.eclipse_targets(board, ids, cols, rows, r, FROST_N + 2 * (maxi(1, pw) - 1))
+		"rocks", "sprouts", "embers", "starfall":
 			var pairs: Array = []
 			for x in cols - DROP_N + 1:
 				var ok := true
@@ -358,11 +372,26 @@ static func strike(g) -> bool:
 	var rows: int = g.ROWS
 	var done: Array = []
 	match str(st.kind):
-		"rocks", "sprouts", "embers":
+		"rocks", "sprouts", "embers", "starfall":
+			var mid := -1
+			if st.kind == "starfall" and st.tgt.size() > 0:  # 0.26: первый камень средней колонки — метеорит
+				mid = int(st.tgt[st.tgt.size() / 2])
 			for i in drop_cells(g.board, st.tgt, int(st.get("pow", 1)), cols, rows):
-				g.board[i] = Obstacles.STONE if st.kind == "rocks" else (Obstacles.VINE if st.kind == "sprouts" else Obstacles.EMBER)
+				var v: int = Obstacles.STONE if st.kind in ["rocks", "starfall"] else (Obstacles.VINE if st.kind == "sprouts" else Obstacles.EMBER)
+				if int(i) % cols == mid:
+					v = Obstacles.METEOR
+					mid = -1
+				g.board[i] = v
 				g.piece_ids[i] = 0
 				done.append(i)
+		"eclipse":  # 0.26: клетки цели (если ещё кусочек фигуры или камень) — тёмные луны
+			for i in st.tgt:
+				var v: int = g.board[int(i)]
+				if not ((v >= 0 and v <= 6) or v == Obstacles.STONE):
+					continue
+				g.board[int(i)] = Obstacles.MOON
+				g.piece_ids[int(i)] = 0
+				done.append(int(i))
 		"frost":
 			for i in st.tgt:
 				var v: int = g.board[int(i)]

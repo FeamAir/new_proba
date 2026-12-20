@@ -129,7 +129,7 @@ static func push_up(g, row: Array) -> bool:
 	g.fall_dist.fill(0)
 	if int(g.pet_door) > 0:
 		g.pet_door = int(g.pet_door) - 1  # норка в стене — вместе с землёй
-	if not g.guard.is_empty() and str(g.guard.get("kind", "")) == "frost":
+	if not g.guard.is_empty() and str(g.guard.get("kind", "")) in ["frost", "eclipse"]:  # 0.26: и «Затмение»
 		var t: Array = []
 		for i in g.guard.tgt:
 			if int(i) >= cols:

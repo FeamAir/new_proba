@@ -40,12 +40,16 @@ const GEMS_1 := [Color("#B46CFF"), Color("#3DDC97"), Color("#FF7A3D"), Color("#7
 	Color("#4D7CFF"), Color("#FFB547"), Color("#D8E2FF"), Color("#C6F04A"), Color("#FF8AD8")]
 ## Самоцветы следующих глав: свой набор цветов на главу (по кругу; глава 2 — «морские» тона;
 ## 0.25: глава 3 «Огненные недра» — огненные тона залов: уголь, жар, пар, гейзер, пепел, лава, обсидиан, искры,
-## котёл, сердце вулкана — соседние залы заметно отличаются)
+## котёл, сердце вулкана — соседние залы заметно отличаются;
+## 0.26: глава 4 «Звёздный свод» — ночное небо: лунный свет, прилив, звездопад, метеорит, сумерки, комета,
+## латунь обсерватории, Млечный Путь, туманность, звёздный престол)
 const GEMS_MORE := [
 	[Color("#2EC4B6"), Color("#7AE7C7"), Color("#3A86FF"), Color("#9BF6FF"), Color("#00B4D8"),
 		Color("#B8F2E6"), Color("#5E60CE"), Color("#48BFE3"), Color("#80FFDB"), Color("#C77DFF")],
 	[Color("#FF7A2F"), Color("#E0483A"), Color("#8FDDF0"), Color("#3FC1C9"), Color("#A58FC4"),
 		Color("#FFB020"), Color("#6C6FB8"), Color("#FFE15A"), Color("#FF4F86"), Color("#FF3D1F")],
+	[Color("#E8DFA0"), Color("#33C7D9"), Color("#FFC93C"), Color("#FF6B3D"), Color("#B48CFF"),
+		Color("#5EE6FF"), Color("#C9A24A"), Color("#E6EEFF"), Color("#FF5FD2"), Color("#4D6BFF")],
 ]
 ## Металл короны главы (по кругу): золото, серебро-лёд, розовое золото, бронза, платина
 const CROWN_METALS := [Color("#FFC94A"), Color("#CFE3FF"), Color("#F2A07B"), Color("#D9A066"), Color("#E6E6F0")]
@@ -58,7 +62,7 @@ static var content_override := -1
 
 ## Сколько уровней с готовой раскладкой (сквозная нумерация 1..N)
 static func content_levels() -> int:
-	return content_override if content_override >= 0 else Levels.count()  # 0.22: Глава 1 (LEVELS) + Глава 2 (levels_ch2.gd); 0.25: + Глава 3 (levels_ch3.gd)
+	return content_override if content_override >= 0 else Levels.count()  # 0.22: Глава 1 (LEVELS) + Глава 2 (levels_ch2.gd); 0.25: + Глава 3 (levels_ch3.gd); 0.26: + Глава 4 (levels_ch4.gd)
 
 
 ## Последний уровень, в который можно играть

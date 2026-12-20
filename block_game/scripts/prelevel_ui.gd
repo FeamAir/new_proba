@@ -17,6 +17,7 @@ const StarGoal := preload("res://scripts/star_goal.gd")
 const Chapters := preload("res://scripts/chapters.gd")
 const RiseUI := preload("res://scripts/rise_ui.gd")  # 0.23: значок «Растущего камня»
 const Ob3Draw := preload("res://scripts/obstacles3_draw.gd")  # 0.25: значки углей и гейзера
+const Ob4Draw := preload("res://scripts/obstacles4_draw.gd")  # 0.26: значки луны и метеорита
 
 const PANEL := Color("#21143F")
 
@@ -137,7 +138,12 @@ func rise_text(p: Dictionary) -> String:
 
 
 ## 0.25: ключ строки о новом препятствии Главы 3 ("pre_geyser" / "pre_ember"; "" — их нет на уровне).
+## 0.26: и Главы 4 — "pre_meteor" / "pre_moon" (они новее, поэтому первыми).
 static func obst_key(p: Dictionary) -> String:
+	if int(p.get("meteor", 0)) > 0:
+		return "pre_meteor"
+	if int(p.get("moon", 0)) > 0:
+		return "pre_moon"
 	if int(p.get("geyser", 0)) > 0:
 		return "pre_geyser"
 	if int(p.get("ember", 0)) > 0:
@@ -174,6 +180,8 @@ func draw() -> void:
 			ObstaclesDraw.ff_icon(c, ic, 70)
 		Specials.GOAL_EMBERS:
 			Ob3Draw.ember_icon(c, ic, 70)
+		Specials.GOAL_MOONS:
+			Ob4Draw.moon_icon(c, ic, 70, true)
 		_:
 			c.crystal_icon(ic, 64)
 	c.text(gb.position + Vector2(156, 44), I18n.t("pre_goal"), 22, c.DIM)
@@ -187,15 +195,25 @@ func draw() -> void:
 	elif obst_key(p) != "":  # 0.25: угли / гейзер — справа от «Цель», со значком (подъём важнее — он показан выше)
 		var ok := obst_key(p)
 		var ot := I18n.t(ok)
-		var ofs: int = c.fit(ot, 330, 22)
+		# 0.26: строка со значком не наезжает на «Цель» (ширина — от конца слова «Цель» до края блока)
+		var lw: float = c.font.get_string_size(I18n.t("pre_goal"), HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		var ofs: int = c.fit(ot, minf(330.0, gb.size.x - 22.0 - 156.0 - lw - 52.0), 22)
 		var ow: float = c.font.get_string_size(ot, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
 		var ox: float = gb.end.x - 22 - ow
 		var oc := Vector2(ox - 24, gb.position.y + 36)
-		if ok == "pre_geyser":
-			Ob3Draw.geyser_icon(c, oc, 30.0)
-		else:
-			Ob3Draw.ember_icon(c, oc, 30.0)
-		c.text(Vector2(ox, gb.position.y + 44), ot, ofs, Ob3Draw.EMBER_GLOW if ok == "pre_ember" else Ob3Draw.STEAM)
+		var ocol: Color = Ob3Draw.EMBER_GLOW if ok == "pre_ember" else Ob3Draw.STEAM
+		match ok:
+			"pre_geyser":
+				Ob3Draw.geyser_icon(c, oc, 30.0)
+			"pre_ember":
+				Ob3Draw.ember_icon(c, oc, 30.0)
+			"pre_moon":  # 0.26
+				Ob4Draw.moon_icon(c, oc, 30.0, true)
+				ocol = Ob4Draw.MOON_GLOW
+			"pre_meteor":
+				Ob4Draw.meteor_icon(c, oc, 30.0)
+				ocol = Ob4Draw.STAR_GOLD
+		c.text(Vector2(ox, gb.position.y + 44), ot, ofs, ocol)
 	var gt := goal_text(p)
 	c.draw_multiline_string(c.font, gb.position + Vector2(156, 82), gt, HORIZONTAL_ALIGNMENT_LEFT, 420, c.fit(gt, 820, 30), 2, c.TEXT)
 	var lim := StarGoal.limit(int(p.get("par", 10)), 3)

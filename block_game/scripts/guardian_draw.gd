@@ -6,6 +6,8 @@ extends RefCounted
 ##   Лозняк (vine) — зелёный пушистый кустик с листьями-хохолком и розовым цветком, руки-лозы с усиками.
 ##   0.25: Магмовый голем (golem) — круглый валун из тёмного базальта с пульсирующими лавовыми трещинами,
 ##     язычки пламени на макушке, каменные кулаки (готовит удар — кулаки подняты и светятся), светящееся «сердце».
+##   0.26: Звёздный скат (ray) — ночной скат с широкими крыльями-плавниками, усыпанными звёздами, хвост с искрой,
+##     лунный серп на лбу; готовит удар — крылья взмахивают чаще, звёзды и серп ярче.
 ## Шапка уровня (вместо названия игры): страж слева, справа — имя, полоска здоровья, следующий удар и отсчёт,
 ## во время подготовки — «Сбей:» и точки урона. На поле — цель удара (колонки, нижний ряд или клетки).
 ## Объект (game.gd guard_fx) хранит только анимации: вспышку урона, всплывающие числа, подготовку,
@@ -16,6 +18,7 @@ const Obstacles := preload("res://scripts/obstacles.gd")
 const ObstaclesDraw := preload("res://scripts/obstacles_draw.gd")
 const Ob3 := preload("res://scripts/obstacles3.gd")  # 0.25
 const Ob3Draw := preload("res://scripts/obstacles3_draw.gd")
+const Ob4Draw := preload("res://scripts/obstacles4_draw.gd")  # 0.26
 const I18n := preload("res://scripts/i18n.gd")
 
 const DEFEAT_TIME := 1.8    # анимация поражения стража (окно победы — после неё)
@@ -23,9 +26,10 @@ const HP_COL := Color("#FF4D6D")
 const WARN_COL := Color("#FF8A3D")
 const BREAK_COL := Color("#7FFFD4")
 const ATK_COL := {"rocks": Color("#FF8A3D"), "wall": Color("#FF5E5E"), "sprouts": Color("#5BE07A"), "frost": Color("#8FE3FF"),
-	"embers": Color("#FFB03A"), "erupt": Color("#FF5A3C")}
+	"embers": Color("#FFB03A"), "erupt": Color("#FF5A3C"), "eclipse": Color("#9FA8FF"), "starfall": Color("#FFD66B")}
 const CRAB := {"body": Color("#7A64A8"), "dark": Color("#4A3B6B"), "light": Color("#A792D6"), "gem": Color("#9FF6FF")}
 const VINE := {"body": Color("#3FAE5A"), "dark": Color("#1F6B3A"), "light": Color("#7BE07F"), "petal": Color("#FF8FB8")}
+const RAY := {"body": Color("#3B4BA8"), "dark": Color("#232C6E"), "light": Color("#6F86E8"), "belly": Color("#A9B8FF"), "star": Color("#FFF1B8")}
 const GOLEM := {"body": Color("#5C3D3A"), "dark": Color("#3A2624"), "light": Color("#86605A"), "lava": Color("#FF8A2B"), "hot": Color("#FFD25A")}
 
 var t := 0.0
@@ -252,6 +256,14 @@ static func attack_icon(g, kind: String, c: Vector2, s: float) -> void:
 			for k in 2:
 				var ax: float = c.x + (k - 0.5) * s * 0.5
 				g.draw_polyline(PackedVector2Array([Vector2(ax - s * 0.12, c.y - s * 0.22), Vector2(ax, c.y - s * 0.4), Vector2(ax + s * 0.12, c.y - s * 0.22)]), col, 3.0, true)
+		"eclipse":  # 0.26: тёмная луна, наполовину закрытая
+			g.draw_circle(c, s * 0.34, Ob4Draw.MOON_FACE, true, -1.0, true)
+			g.draw_circle(c + Vector2(s * 0.14, -s * 0.06), s * 0.32, Ob4Draw.MOON_DARK, true, -1.0, true)
+			g.draw_arc(c, s * 0.34, 0, TAU, 24, col, 2.0, true)
+		"starfall":  # 0.26: падающая звезда с хвостом
+			for k in 3:
+				g.draw_line(c + Vector2(-s * 0.05 - k * s * 0.1, -s * 0.05 - k * s * 0.12), c + Vector2(-s * 0.4 + k * s * 0.05, -s * 0.42 + k * s * 0.02), Color(col, 0.5 - k * 0.12), 3.0, true)
+			Ob4Draw.star(g, c + Vector2(s * 0.08, s * 0.08), s * 0.3, col)
 
 
 static func snowflake(g, c: Vector2, r: float, col: Color, w: float) -> void:
@@ -311,6 +323,8 @@ static func draw_creature(g, id: String, c: Vector2, s: float, fx = null, st: Di
 		_vine(g, mood)
 	elif id == "golem":
 		_golem(g, mood)
+	elif id == "ray":
+		_ray(g, mood)
 	else:
 		_crab(g, mood)
 	if mood.dizzy:  # звёздочки над головой
@@ -335,7 +349,7 @@ static func _look_dir(g, st: Dictionary, c: Vector2) -> Vector2:
 		return Vector2(0, 1)
 	var x := 0.0
 	for v in tg:
-		x += float(int(v) % g.COLS) if str(st.kind) == "frost" else float(v)
+		x += float(int(v) % g.COLS) if Guardian.CELL_KINDS.has(str(st.kind)) else float(v)
 	x = g.board_pos.x + (x / tg.size() + 0.5) * g.CELL
 	return Vector2(clampf((x - c.x) / 250.0, -1.0, 1.0), 0.6).normalized()
 
@@ -565,6 +579,52 @@ static func _golem(g, m: Dictionary) -> void:
 	_face(g, m, 0.0, 24.0)
 
 
+## 0.26: Звёздный скат (центр в 0,0; ширина ±130, высота -100..60).
+static func _ray(g, m: Dictionary) -> void:
+	var body := _col(m, RAY.body)
+	var dark := _col(m, RAY.dark)
+	var light := _col(m, RAY.light)
+	var belly := _col(m, RAY.belly)
+	var tt: float = m.t
+	var flap := sin(tt * (9.0 if m.armed else 2.4)) * (14.0 if m.armed else 8.0)
+	var glow := 0.6 + 0.4 * sin(tt * 3.0)
+	if m.armed:
+		glow = 0.85 + 0.15 * sin(tt * 14.0)
+	g.draw_colored_polygon(_ell(Vector2(0, 58), 100, 10, 18), Color(0, 0, 0, 0.22 * float(m.get("alpha", 1.0))))
+	# хвост с искрой
+	var tail := PackedVector2Array()
+	for k in 9:
+		var u := float(k) / 8.0
+		tail.append(Vector2(sin(tt * 3.0 + u * 3.0) * 10.0 * u, 30.0 + u * 30.0))
+	g.draw_polyline(tail, dark, 6.0, true)
+	_star(g, tail[tail.size() - 1], 8.0 + 2.0 * glow, _col(m, Color(RAY.star, glow)))
+	# крылья-плавники (ромб тела с волной по краю)
+	var wing := PackedVector2Array([Vector2(0, -60), Vector2(46, -40), Vector2(96, -14 + flap), Vector2(128, 4 + flap * 1.3),
+		Vector2(92, 22 + flap * 0.6), Vector2(40, 34), Vector2(0, 40), Vector2(-40, 34), Vector2(-92, 22 + flap * 0.6),
+		Vector2(-128, 4 + flap * 1.3), Vector2(-96, -14 + flap), Vector2(-46, -40)])
+	g.draw_colored_polygon(wing, dark)
+	var inner := PackedVector2Array()
+	for q in wing:
+		inner.append(q * 0.9 + Vector2(0, -3))
+	g.draw_colored_polygon(inner, body)
+	g.draw_colored_polygon(_ell(Vector2(0, 8), 44, 24, 18), belly.darkened(0.35))
+	g.draw_colored_polygon(_ell(Vector2(-18, -30), 30, 9, 14, -0.15), _col(m, Color(RAY.light, 0.55)))
+	# звёзды на крыльях
+	for q in [Vector2(-84, -2), Vector2(-62, 14), Vector2(-104, 8), Vector2(84, -2), Vector2(62, 14), Vector2(104, 8), Vector2(-48, -20), Vector2(48, -20)]:
+		var tw := 0.5 + 0.5 * sin(tt * 4.0 + q.x * 0.1)
+		var qq: Vector2 = q + Vector2(0, flap * absf(q.x) / 128.0)
+		_star(g, qq, 4.0 + 2.5 * tw * glow, _col(m, Color(RAY.star, 0.6 + 0.4 * tw)))
+	# лунный серп на лбу
+	g.draw_circle(Vector2(0, -38), 10.0, _col(m, Color(Ob4Draw.MOON_FACE, glow)), true, -1.0, true)
+	g.draw_circle(Vector2(5, -41), 9.0, body, true, -1.0, true)
+	# рожки-плавники у головы
+	for side in [-1.0, 1.0]:
+		g.draw_colored_polygon(PackedVector2Array([Vector2(side * 14, -44), Vector2(side * 30, -70), Vector2(side * 28, -42)]), light)
+	for side in [-1.0, 1.0]:
+		_eye(g, m, Vector2(side * 24, -12), 14.0, side)
+	_face(g, m, 0.0, 22.0)
+
+
 # ---------- Поле: цель удара, вспышки удара, подсказка ----------
 
 static func draw_board(g) -> void:
@@ -588,7 +648,7 @@ static func draw_board(g) -> void:
 					var by: float = bp.y + g.ROWS * cs + 30.0 - fmod(tt * 30.0, 18.0)
 					g.draw_polyline(PackedVector2Array([Vector2(cx + 14, by), Vector2(cx + cs / 2.0, by - 13), Vector2(cx + cs - 14, by)]), Color(col, 0.9), 5.0, true)
 					attack_icon(g, kind, Vector2(cx + cs / 2.0, bp.y + (g.ROWS - 0.5) * cs), cs * 0.7)
-			"rocks", "sprouts", "embers":
+			"rocks", "sprouts", "embers", "starfall":
 				var land: Array = Guardian.drop_cells(g.board, st.tgt, int(st.get("pow", 1)), g.COLS, g.ROWS)
 				for x in st.tgt:
 					var top_y: int = g.ROWS
@@ -620,6 +680,12 @@ static func draw_board(g) -> void:
 					g._rbox(r, Color(col, 0.2 + 0.2 * pulse), 10)
 					g.draw_rect(r, Color(ObstaclesDraw.ICE_EDGE, 0.95), false, 3.0)
 					snowflake(g, r.get_center(), cs * 0.3, Color(Color.WHITE, 0.9), 3.0)
+			"eclipse":  # 0.26: клетки станут тёмными лунами
+				for i in st.tgt:
+					var r := Rect2(bp + Vector2(int(i) % g.COLS, int(i) / g.COLS) * cs, Vector2(cs, cs)).grow(-3)
+					g._rbox(r, Color(Ob4Draw.NIGHT, 0.35 + 0.25 * pulse), 10)
+					g.draw_rect(r, Color(col, 0.95), false, 3.0)
+					attack_icon(g, kind, r.get_center(), cs * 0.62)
 	for f in fx.flashes:
 		var i: int = f.i
 		var a: float = 1.0 - f.t / 0.5
@@ -677,8 +743,11 @@ static func map_badge(g, c: Vector2, n: int) -> void:
 	var id := Guardian.kind_of(n)
 	g.draw_circle(at, 25, Color(0.06, 0.035, 0.13, 0.92), true, -1.0, true)
 	g.draw_arc(at, 25, 0, TAU, 32, Color(HP_COL, 0.9), 3.0, true)
-	var body: Color = VINE.body if id == "vine" else (GOLEM.body if id == "golem" else CRAB.body)
-	if id == "golem":  # 0.25: язычки пламени на макушке
+	var body: Color = VINE.body if id == "vine" else (GOLEM.body if id == "golem" else (RAY.body if id == "ray" else CRAB.body))
+	if id == "ray":  # 0.26: крылья-плавники и звёздочка
+		g.draw_colored_polygon(PackedVector2Array([at + Vector2(-22, 6), at + Vector2(0, -10), at + Vector2(22, 6), at + Vector2(0, 14)]), RAY.dark)
+		_star(g, at + Vector2(0, -15), 6.0, RAY.star)
+	elif id == "golem":  # 0.25: язычки пламени на макушке
 		for k in 3:
 			var fx := at + Vector2((k - 1) * 8.0, -8)
 			g.draw_colored_polygon(PackedVector2Array([fx + Vector2(-5, 2), fx + Vector2(0, -14 + absf(k - 1) * 4.0), fx + Vector2(5, 2)]), GOLEM.lava)

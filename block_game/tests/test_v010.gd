@@ -215,21 +215,21 @@ func _test_endless(g) -> void:
 	print("— «Бесконечные глубины»")
 	var rep_ok := true
 	# 0.22: 101–200 — Глава 2 (scripts/levels_ch2.gd, tests/test_v022_chapter2.gd); 0.25: 201–300 — Глава 3
-	# (scripts/levels_ch3.gd, tests/test_v025_chapter3.gd); по кругу — после 300-го
-	for n in range(301, 331):
+	# (scripts/levels_ch3.gd, tests/test_v025_chapter3.gd); 0.26: 301–400 — Глава 4 (tests/test_v026_chapter4.gd); по кругу — после 400-го
+	for n in range(401, 431):
 		var p: Dictionary = Levels.params(n)
-		var src: Dictionary = Levels.params(295 + (n - 301) % 6)
+		var src: Dictionary = Levels.params(395 + (n - 401) % 6)
 		for k in ["rows", "h2", "c", "deep", "hang", "h3", "well", "isl", "ic", "par", "seed"]:
 			if p.get(k) != src.get(k):
 				rep_ok = false
 		if p.speed < src.speed or p.speed > Levels.MAX_SPEED:
 			rep_ok = false
-	check(rep_ok, "после 300-го (конец Главы 3) по кругу раскладки 295–300, скорость не выше предела")
-	g.level_override = {"guardian": "off"}  # 0.23: 300-й — бой со стражем; здесь сравнивается раскладка
-	g.start_level(301)
+	check(rep_ok, "после 400-го (конец Главы 4) по кругу раскладки 395–400, скорость не выше предела")
+	g.level_override = {"guardian": "off"}  # 0.23: 400-й — бой со стражем; здесь сравнивается раскладка
+	g.start_level(401)
 	var a := board_str(g)
-	g.start_level(295)
-	check(a == board_str(g), "уровень 301 = раскладка 295")
+	g.start_level(395)
+	check(a == board_str(g), "уровень 401 = раскладка 395")
 	g.level_override = {}
 
 
@@ -294,7 +294,7 @@ func _test_map(g) -> void:
 		g.screens = load("res://scripts/screens.gd").new(g)
 	var sc = g.screens
 	g.max_level = 1
-	check(sc.map_last() == 300, "на карте видны все 300 уровней глав 1–3 (0.22: дальше — полоса «Новая глава скоро»)")
+	check(sc.map_last() == 400, "на карте видны все 400 уровней глав 1–4 (0.22: дальше — полоса «Новая глава скоро»)")
 	var order_ok := true
 	for n in range(1, 101):
 		var h := Meta.hall_index(n)
@@ -315,7 +315,7 @@ func _test_map(g) -> void:
 	g.max_level = 1
 	sc.open_map()
 	check(sc.map_scroll == 0.0, "в начале карта сверху")
-	g.max_level = 301
-	check(sc.map_last() == 300, "0.22: после последней готовой главы уровни не повторяются — карта кончается на 300 (0.25: Глава 3)")
+	g.max_level = 401
+	check(sc.map_last() == 400, "0.22: после последней готовой главы уровни не повторяются — карта кончается на 400 (0.26: Глава 4)")
 	g.max_level = 1
 	g._set_state(g.State.HOME)
