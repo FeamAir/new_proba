@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 873 778" width="873" height="778">
+<g transform="translate(206.5,40) scale(0.8984375)">
+<defs>
+  <radialGradient id="c3pupil" cx="50%" cy="50%" r="50%">
+    <stop offset="0" stop-color="#FFF4D6"/><stop offset="0.5" stop-color="#FFD97A"/><stop offset="1" stop-color="#FFB547"/>
+  </radialGradient>
+  <radialGradient id="c3halo" cx="50%" cy="50%" r="50%">
+    <stop offset="0" stop-color="#FFB547" stop-opacity="0.75"/><stop offset="1" stop-color="#FFB547" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<circle cx="176" cy="300" r="120" fill="url(#c3halo)"/><circle cx="336" cy="300" r="120" fill="url(#c3halo)"/>
+<path d="M72,92 L176,200 L256,140 L336,200 L440,92" fill="none" stroke="#E9E1FF" stroke-width="40" stroke-linejoin="miter" stroke-miterlimit="4" stroke-linecap="butt"/>
+<circle cx="176" cy="300" r="78" fill="#1A1033" stroke="#E9E1FF" stroke-width="36"/>
+<circle cx="336" cy="300" r="78" fill="#1A1033" stroke="#E9E1FF" stroke-width="36"/>
+<circle cx="176" cy="300" r="40" fill="url(#c3pupil)"/>
+<circle cx="336" cy="300" r="40" fill="url(#c3pupil)"/>
+<path d="M226,400 H286 L256,452 Z" fill="#FFB547"/></g>
+<g transform="translate(40,540)"><g><g transform="scale(1.0000)" fill="none" stroke-width="19.00" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.2"><path d="M0,50 A50,50 0 1 1 100,50 A50,50 0 1 1 0,50 Z" transform="translate(9.50,9.50)" stroke="#E9E1FF"/><path d="M0,0 L30,100 L62,22 L94,100 L124,0" transform="translate(150.50,9.50)" stroke="#E9E1FF"/><path d="M0,0 V100" transform="translate(315.50,9.50)" stroke="#E9E1FF"/><path d="M-9.50,100 H56" transform="translate(315.50,9.50)" stroke="#FFB547"/><path d="M0,0 V100" transform="translate(412.50,9.50)" stroke="#FFB547"/><path d="M88.3,17.9 A50,50 0 1 0 100,50 H58" transform="translate(453.50,9.50)" stroke="#FFB547"/><path d="M0,0 V100 M74,0 V100 M0,50 H74" transform="translate(594.50,9.50)" stroke="#FFB547"/><path d="M0,0 H74 M37,0 V100" transform="translate(709.50,9.50)" stroke="#FFB547"/></g></g>
+<g transform="translate(257.0,157)"><g transform="scale(0.3400)" fill="none" stroke-width="20.59" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.2"><path d="M88.3,17.9 A50,50 0 1 0 100,50 H58" transform="translate(10.29,10.29)" stroke="#B9A6F5"/><path d="M0,100 L44,0 L88,100 M17,62 H71" transform="translate(207.35,10.29)" stroke="#B9A6F5"/><path d="M0,100 V0 L50,62 L100,0 V100" transform="translate(392.41,10.29)" stroke="#B9A6F5"/><path d="M58,0 H0 V100 H58 M0,50 H50" transform="translate(589.47,10.29)" stroke="#B9A6F5"/><path d="M62,18 C56,6 45,0 33,0 C16,0 4,10 4,25 C4,42 18,46 33,50 C50,54 64,60 64,76 C64,91 51,100 33,100 C18,100 6,93 0,80" transform="translate(744.53,10.29)" stroke="#B9A6F5"/></g></g>
+<path d="M0,177.5 H223.0 M570.0,177.5 H793.0" stroke="#B9A6F5" stroke-width="5" stroke-linecap="butt" opacity="0.7"/></g>
+</svg>

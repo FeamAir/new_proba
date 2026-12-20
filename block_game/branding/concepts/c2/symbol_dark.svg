@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+
+<defs>
+  <linearGradient id="c2head" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#8A6CE6"/><stop offset="1" stop-color="#4B2D96"/>
+  </linearGradient>
+  <radialGradient id="c2moon" cx="40%" cy="38%" r="70%">
+    <stop offset="0" stop-color="#FFF4D6"/><stop offset="0.55" stop-color="#FFD97A"/><stop offset="1" stop-color="#FFB547"/>
+  </radialGradient>
+  <filter id="c2blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<path d="M256,132 Q328,124 400,58 Q444,160 446,292 C446,402 362,470 256,470 C150,470 66,402 66,292 Q68,160 112,58 Q184,124 256,132 Z" fill="url(#c2head)"/>
+<circle cx="180" cy="282" r="96" fill="#1A1033"/>
+<circle cx="332" cy="282" r="96" fill="#1A1033"/>
+<circle cx="180" cy="282" r="62" fill="#FFB547" opacity="0.8" filter="url(#c2blur)"/>
+<path d="M278.03,251.48 A62,62 0 1 0 390.43,261.26 A60,60 0 0 1 278.03,251.48 Z" fill="#FFB547" opacity="0.7" filter="url(#c2blur)"/>
+<circle cx="180" cy="282" r="62" fill="url(#c2moon)"/>
+<circle cx="194" cy="276" r="24" fill="#1A1033"/>
+<circle cx="204" cy="266" r="8" fill="#FFF4D6"/>
+<path d="M278.03,251.48 A62,62 0 1 0 390.43,261.26 A60,60 0 0 1 278.03,251.48 Z" fill="url(#c2moon)"/>
+<path d="M236,350 H276 L256,392 Z" fill="#FFB547" stroke="#FFB547" stroke-width="10" stroke-linejoin="round"/>
+</svg>
