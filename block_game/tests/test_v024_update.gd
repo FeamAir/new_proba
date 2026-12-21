@@ -100,10 +100,10 @@ func _info(f: FakePlay, code: int, priority := 0, avail := AppUpdate.AVAIL_UPDAT
 
 
 func _run() -> void:
-	# 0.25–0.26: версия поднята (Главы 3–4) — проверка версии здесь следует за текущей
-	check(str(ProjectSettings.get_setting("application/config/version")) == "0.26", "версия проекта 0.26")
+	# 0.25–0.27: версия поднята (Главы 3–4, исправления 0.27) — проверка версии здесь следует за текущей
+	check(str(ProjectSettings.get_setting("application/config/version")) == "0.27", "версия проекта 0.27")
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
-	check(presets.count("version/code=26") == 2 and presets.count("version/name=\"0.26\"") == 2, "оба пресета: versionCode 26, versionName 0.26")
+	check(presets.count("version/code=27") == 2 and presets.count("version/name=\"0.27\"") == 2, "оба пресета: versionCode 27, versionName 0.27")
 	check(presets.count("addons/inapp_update/*") == 2, "скрипты редактора плагина не попадают в игру")
 	check(FileAccess.file_exists("res://addons/inapp_update/bin/CascadoInAppUpdate.aar"), "собранный Android-плагин лежит в addons/inapp_update/bin")
 	check(I18n.missing_keys().is_empty(), "все ключи переведены")

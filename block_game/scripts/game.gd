@@ -287,6 +287,8 @@ var settle_timer := 0.0
 # Эффекты
 var particles: Array = []
 var popups: Array = []
+const POPUP_GAP_K := 1.2  # 0.27: зазор между надписями — доля размера шрифта (с запасом на «прыжок» ×1.15)
+const POPUP_FRESH_LIFE := 0.4  # 0.27: надписи моложе 0.5 с (life > 0.4) раздвигаются
 var motes: Array = []
 var shake := 0.0
 var score_bump := 0.0
@@ -1492,7 +1494,38 @@ func _burst(at: Vector2, col: Color, count: int, speed: float) -> void:
 
 
 func _popup(text: String, at: Vector2, col: Color, size: int) -> void:
+	at.y = popup_free_y(at.y, size)  # 0.27: надписи одного мгновения не наползают друг на друга
 	popups.append({"text": text, "p": at, "col": col, "size": size, "life": 0.9})
+
+
+## 0.27: высота строки надписи (с запасом на «прыжок»); все надписи рисуются по центру поля — важна только высота.
+func popup_h(size: int) -> float:
+	return size * (Access.TEXT_K if access and access.big else 1.0) * POPUP_GAP_K
+
+
+## 0.27: ближайшая к y высота, где новая надпись не задевает свежие (ещё не погасшие) надписи.
+func popup_free_y(y: float, size: int) -> float:
+	var h := popup_h(size)
+	var fresh: Array = popups.filter(func(p): return p.life > POPUP_FRESH_LIFE)
+	if fresh.is_empty():
+		return y
+	var cands: Array = [y]
+	for p in fresh:
+		var d: float = (popup_h(p.size) + h) / 2.0
+		cands.append(p.p.y - d)
+		cands.append(p.p.y + d)
+	cands.sort_custom(func(a, b): return absf(a - y) < absf(b - y))
+	for c in cands:
+		if c < h / 2.0 or c > H - h / 2.0:
+			continue  # не за край экрана
+		var ok := true
+		for p in fresh:
+			if absf(c - p.p.y) < (popup_h(p.size) + h) / 2.0 - 1.0:
+				ok = false
+				break
+		if ok:
+			return c
+	return y
 
 
 func _update_effects(delta: float) -> void:
@@ -1644,7 +1677,7 @@ func _key(e: InputEventKey) -> void:
 			else:
 				pause_game()
 		KEY_ENTER:
-			if state == State.HOME:
+			if state == State.HOME and not home_popup_open():
 				play_next()
 
 
@@ -1797,6 +1830,11 @@ func _pause_menu_tap(pos: Vector2) -> void:
 			return
 
 
+## 0.27: на «Доме» открыто окно поверх кнопок (полка славы, альбом, «Сегодня», находки) — кнопки под ним не нажимаются
+func home_popup_open() -> bool:
+	return (trophy_ui != null and trophy_ui.overlay_open()) or (daily_ui != null and daily_ui.active())
+
+
 func _touch_drag(idx: int, pos: Vector2, rel := Vector2.ZERO) -> void:
 	if boost_ui and boost_ui.active():
 		return  # 0.23: окно бустеров открыто — карта и дом не листаются
@@ -1805,8 +1843,8 @@ func _touch_drag(idx: int, pos: Vector2, rel := Vector2.ZERO) -> void:
 			decor_ui.strip.move(idx, pos)
 		if trophy_ui:
 			trophy_ui.strip.move(idx, pos)
-		if home3d and not tour.active():
-			home3d.drag(idx, pos, rel)
+		if home3d and not tour.active() and not home_popup_open():
+			home3d.drag(idx, pos, rel)  # 0.27: под открытым окном дом не крутится
 		return
 	if state == State.WARDROBE:
 		screens.wardrobe_drag(idx, pos)
@@ -1907,7 +1945,10 @@ func _draw() -> void:
 			if boost_ui:
 				boost_ui.draw_home_button()  # 0.23: «Лавка Уха»
 			if daily_ui:
-				daily_ui.draw_home()  # 0.23: кнопки «День» и «Находки»
+				daily_ui.draw_home()  # 0.23: кнопки «День» и «Находки» (и окно «Сегодня» / альбом находок)
+			if trophy_ui:
+				trophy_ui.draw_overlay()  # 0.27: полка славы / альбом — поверх всех кнопок «Дома»
+			screens.draw_home_top()  # 0.27: всплывающая строка и затемнение перехода — поверх кнопок
 			tour.draw(self)  # 0.17: экскурсия по главному экрану — поверх всего
 			if home3d and home3d.load_fade > 0.0:
 				LoadingUI.draw(self, Rect2(0, 0, W, H), home3d.load_fade, 1.0)  # фон загрузки гаснет

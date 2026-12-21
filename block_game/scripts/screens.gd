@@ -475,8 +475,12 @@ func draw_home() -> void:
 			"wardrobe": _hanger_icon(ic)
 		var lbl := I18n.t(names[i])
 		_text(Vector2(br.position.x, br.position.y + 92), lbl, fit_size(lbl, bw - 12, 28), g.TEXT, bw, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## 0.27: поверх всех кнопок и окон «Дома» (игра зовёт после них): всплывающая строка и затемнение перехода
+func draw_home_top() -> void:
 	_toast(260)
-	_fade_over(Rect2(0, 0, g.W, H))
+	_fade_over(Rect2(0, 0, g.W, g.H))
 
 
 ## 0.17: где кнопки главного экрана (для рисования и для экскурсии по дому, scripts/home_tour.gd).

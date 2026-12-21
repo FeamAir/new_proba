@@ -217,7 +217,8 @@ func draw_home() -> void:
 	var in3d: bool = h != null and h.showing()
 	var pend: Array = g.meta.gems_pending(g.max_level)
 	# 2D-дом: полка открывается сама, если есть новые самоцветы (один раз за вход)
-	if not in3d and not pend.is_empty() and not panel_open and not album_open and not _auto_done and g.state_time > 0.8:
+	if not in3d and not pend.is_empty() and not panel_open and not album_open and not _auto_done and g.state_time > 0.8 \
+			and not (g.daily_ui and g.daily_ui.active()):  # 0.27: не поверх открытого окна «День»
 		_auto_done = true
 		open_panel()
 	# кнопка «Короны»: корона текущей главы и сколько в ней самоцветов
@@ -239,6 +240,14 @@ func draw_home() -> void:
 		_caption_3d(h)
 		if h.shelf_focus and not h.revealing():
 			_shelf_controls(h)
+
+
+## 0.27: открытое окно полки / альбома — поверх всех кнопок главного экрана (игра зовёт в конце рисования «Дома»)
+func overlay_open() -> bool:
+	return panel_open or album_open
+
+
+func draw_overlay() -> void:
 	if panel_open:
 		_draw_panel()
 	if album_open:
