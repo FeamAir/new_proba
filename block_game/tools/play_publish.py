@@ -40,27 +40,29 @@ def must(r, what):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--aab", required=True)
-    ap.add_argument("--name", required=True)
+    ap.add_argument("--aab", default="")
+    ap.add_argument("--name", default="")
     ap.add_argument("--texts", required=True)
     ap.add_argument("--graphics", default="")
     ap.add_argument("--track", default="alpha")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--release-only", action="store_true", help="только выпуск, страницу магазина не трогать")
+    ap.add_argument("--listing-only", action="store_true", help="только страница магазина (тексты, баннер, снимки), без выпуска")
     a = ap.parse_args()
     t = lambda f: open(os.path.join(a.texts, f), encoding="utf-8").read().strip()
 
     tok = token("https://www.googleapis.com/auth/androidpublisher")
     ed = must(call(tok, API, {}), "создание правки")["id"]
     try:
-        b = upload(tok, f"{UP}/{ed}/bundles", a.aab, "application/octet-stream")
-        vc = int(b["versionCode"])
-        print(f"Загружен файл игры: versionCode {vc}")
-        notes = [{"language": "en-US", "text": t("en_notes.txt")}, {"language": "ru-RU", "text": t("ru_notes.txt")}]
-        must(call(tok, f"{API}/{ed}/tracks/{a.track}",
-                  {"track": a.track, "releases": [{"name": a.name, "versionCodes": [str(vc)], "status": "completed",
-                                                    "releaseNotes": notes}]}, method="PUT"), "трек")
-        print(f"Выпуск {a.name} назначен в трек {a.track}")
+        if not a.listing_only:
+            b = upload(tok, f"{UP}/{ed}/bundles", a.aab, "application/octet-stream")
+            vc = int(b["versionCode"])
+            print(f"Загружен файл игры: versionCode {vc}")
+            notes = [{"language": "en-US", "text": t("en_notes.txt")}, {"language": "ru-RU", "text": t("ru_notes.txt")}]
+            must(call(tok, f"{API}/{ed}/tracks/{a.track}",
+                      {"track": a.track, "releases": [{"name": a.name, "versionCodes": [str(vc)], "status": "completed",
+                                                        "releaseNotes": notes}]}, method="PUT"), "трек")
+            print(f"Выпуск {a.name} назначен в трек {a.track}")
         for lang, pre in (() if a.release_only else (("en-US", "en"), ("ru-RU", "ru"))):
             must(call(tok, f"{API}/{ed}/listings/{lang}",
                       {"language": lang, "title": t(f"{pre}_title.txt"), "shortDescription": t(f"{pre}_short.txt"),
