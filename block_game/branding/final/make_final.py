@@ -7,7 +7,7 @@
   branding/final/owlight_symbol_512.png           — для страницы разработчика в Google Play (в игре не используется)
   branding/final/owlight_wordmark.png             — надпись OWLIGHT / GAMES золотом (шрифт Cinzel, SIL OFL)
   assets/intro/owl_on.webp, owl_off.webp, wordmark.webp — для заставки в игре (импорт в WebP с потерями)
-  assets/splash.png — картинка загрузки движка (boot splash): знак без света глаз, притушенный,
+  assets/splash.png — картинка загрузки движка (boot splash): знак с горящими глазами и надпись —
                       ровно там же и того же размера, что первый кадр заставки (scripts/studio_intro.gd)
 """
 import os
@@ -23,8 +23,8 @@ BG = (3, 3, 3)  # чёрный фон исходника (среднее по у
 # Разметка заставки (720x1280) — те же числа в scripts/studio_intro.gd
 MEDAL_TEX = 600      # сторона картинки знака в игре = её размер на экране (точек при ширине 720)
 MEDAL_CY = 550       # центр знака по высоте в кадре 1280 (от центра экрана: -90)
-BOOT_DIM = 0.30      # яркость знака на картинке загрузки = в первом кадре заставки
-BOOT_SCALE = 0.94    # масштаб знака там же
+WORD_W = 480         # ширина надписи OWLIGHT / GAMES на экране
+WORD_GAP = 30        # от низа знака до верха надписи
 
 # Геометрия кольца в исходнике 1024: центр ~ (511.5, 511.5), внешний край ~ 508 (обрезан краем картинки)
 CX = CY = 511.5
@@ -145,13 +145,14 @@ def main():
     m_off.resize((MEDAL_TEX, MEDAL_TEX), Image.LANCZOS).save(os.path.join(intro, "owl_off.webp"), quality=94, method=6)
     wm.save(os.path.join(intro, "wordmark.webp"), quality=94, method=6)
 
-    # картинка загрузки движка: 720x1280, знак притушен, как в первом кадре заставки
+    # картинка загрузки движка: 720x1280 = первый кадр заставки (scripts/studio_intro.gd): знак с горящими
+    # глазами в полную яркость на своём месте и надпись под ним. Движок читает сам PNG — палитра (меньше файл).
     boot = Image.new("RGB", (720, 1280), BG)
-    n = int(round(MEDAL_TEX * BOOT_SCALE))
-    dim = np.asarray(m_off.resize((n, n), Image.LANCZOS), np.float32)
-    dim = np.array(BG, np.float32) + (dim - np.array(BG, np.float32)) * BOOT_DIM
-    boot.paste(Image.fromarray(np.clip(dim + 0.5, 0, 255).astype(np.uint8)), ((720 - n) // 2, MEDAL_CY - n // 2))
-    boot = boot.quantize(colors=48, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
+    boot.paste(m_on.resize((MEDAL_TEX, MEDAL_TEX), Image.LANCZOS), ((720 - MEDAL_TEX) // 2, MEDAL_CY - MEDAL_TEX // 2))
+    wh = int(round(WORD_W * wm.height / wm.width))
+    wsm = wm.resize((WORD_W, wh), Image.LANCZOS)
+    boot.paste(wsm, ((720 - WORD_W) // 2, MEDAL_CY + MEDAL_TEX // 2 + WORD_GAP), wsm)
+    boot = boot.quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.FLOYDSTEINBERG)
     boot.save(os.path.join(ROOT, "assets/splash.png"), optimize=True)
     for p in ["owlight_symbol_1024.png", "owlight_symbol_eyes_off_1024.png", "owlight_symbol_512.png", "owlight_wordmark.png"]:
         print(p, os.path.getsize(os.path.join(HERE, p)))

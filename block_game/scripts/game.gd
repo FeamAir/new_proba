@@ -354,8 +354,10 @@ func _ready() -> void:
 	for i in 28:
 		motes.append({"p": Vector2(randf() * W, randf() * 2000.0), "v": randf_range(8, 22), "r": randf_range(1, 3), "a": randf_range(0.1, 0.3)})
 	if state == State.SPLASH:
-		intro = StudioIntro.new()
-		add_child(intro)
+		if intro == null:
+			intro = StudioIntro.new()  # без scripts/boot.gd (тесты): своя заставка
+		if intro.get_parent() == null:
+			add_child(intro)  # 0.26: заставку с первого кадра показывал boot.gd, пока игра грузилась
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
